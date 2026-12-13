@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}Faculty Dashboard – EduPredict AI{% endblock %}
+{% block body_class %}app-page faculty-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "faculty_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title">
+        <h1>Faculty Dashboard</h1>
+        <span class="header-sub">{{ user.name if user else 'Faculty' }} · Assigned subjects &amp; student intelligence</span>
+      </div>
+      <div class="header-right">
+        <div class="header-date" id="headerDate"></div>
+        <div class="header-avatar">{{ user.name[:2].upper() if user else 'FC' }}</div>
+      </div>
+    </header>
+
+    <div class="page-body page-enter">
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-blue"><div class="kpi-icon" data-icon="users" data-size="18"></div><div class="kpi-content"><div class="kpi-val" id="kpiStudents">—</div><div class="kpi-label">Assigned students</div></div></div>
+        <div class="kpi-card kpi-purple"><div class="kpi-icon" data-icon="book" data-size="18"></div><div class="kpi-content"><div class="kpi-val" id="kpiSubjects">—</div><div class="kpi-label">My subjects</div></div></div>
+        <div class="kpi-card kpi-green"><div class="kpi-icon" data-icon="calendar" data-size="18"></div><div class="kpi-content"><div class="kpi-val" id="kpiAtt">—</div><div class="kpi-label">Avg attendance</div></div></div>
+        <div class="kpi-card kpi-orange"><div class="kpi-icon" data-icon="alert" data-size="18"></div><div class="kpi-content"><div class="kpi-val" id="kpiAtRisk">—</div><div class="kpi-label">At-risk alerts</div></div></div>
+      </div>
+
+      <div class="grid-analytics">
+        <div class="card">
+          <div class="card-header">
+            <h3>Subject-wise Class Performance</h3>
+            <a href="/faculty/marks" class="btn-sm">Enter marks</a>
+          </div>
+          <div class="card-body">
+            <div id="subPerfChart" style="margin-bottom:14px"></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Subject</th><th>Students</th><th>Avg Marks</th><th>Pass Rate</th><th>Avg Attendance</th><th>Quiz Accuracy</th></tr></thead>
+                <tbody id="subAnalyticsBody"><tr><td colspan="6" class="loading-row">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Quick Actions</h3></div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+            <a href="/faculty/attendance" class="ql-item">
+              <span class="ql-icon" data-icon="calendar" data-size="18"></span>
+              <div><strong>Mark Today's Attendance</strong><small>Bulk mark present or absent for your subjects</small></div>
+            </a>
+            <a href="/faculty/marks" class="ql-item">
+              <span class="ql-icon" data-icon="clipboard" data-size="18"></span>
+              <div><strong>Enter &amp; Bulk Update Marks</strong><small>Update InSem, Lab, and EndSem scores</small></div>
+            </a>
+            <a href="/faculty/announcements" class="ql-item">
+              <span class="ql-icon" data-icon="megaphone" data-size="18"></span>
+              <div><strong>Post Subject Announcement</strong><small>Notify students in your classes</small></div>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-warning">
+        <div class="card-header">
+          <h3>At-Risk &amp; Declining Students</h3>
+          <span class="sub-text">Flags attendance &lt; 75%, marks &lt; 55%, or internal drops</span>
+        </div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Student</th><th>Subject</th><th>Attendance</th><th>Marks</th><th>InSem Trend</th><th>Risk Signals</th><th>Action</th></tr></thead>
+              <tbody id="atRiskBody"><tr><td colspan="7" class="loading-row">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><h3>Assigned Students Overview</h3></div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Student</th><th>Subject</th><th>Attendance</th><th>Marks</th><th>Quiz</th></tr></thead>
+                <tbody id="studentsOverviewBody"><tr><td colspan="5" class="loading-row">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Recent Intervention Notes</h3></div>
+          <div class="card-body" id="interventionsList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Intervention Modal -->
+<div class="modal-overlay" id="noteModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Record Intervention Note</h3><button type="button" onclick="closeModal('noteModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="modal-info" id="noteInfo"></div>
+      <input type="hidden" id="n_sid"/>
+      <input type="hidden" id="n_sub"/>
+      <div class="form-group">
+        <label>Guidance / Action Note *</label>
+        <textarea id="n_text" rows="3" placeholder="e.g., Scheduled remedial session on tree traversals; monitor next two labs."></textarea>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);cursor:pointer">
+        <input type="checkbox" id="n_notify" checked style="width:auto;accent-color:var(--accent)"/>
+        <span>Send notification to student</span>
+      </label>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('noteModal')">Cancel</button>
+      <button type="button" class="btn-primary" onclick="saveIntervention()">Save Note</button>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('headerDate').textContent = new Date().toLocaleDateString('en-IN', {
+  weekday: 'long', day: 'numeric', month: 'short'
+});
+
+async function loadDashboard() {
+  try {
+    const [stats, insights] = await Promise.all([
+      fetch('/api/faculty/stats').then(r => r.json()),
+      fetch('/api/faculty/insights').then(r => r.json()),
+    ]);
+
+    const subAnalytics = insights.subject_analytics || [];
+    const atRisk = insights.at_risk_students || [];
+    const students = insights.student_insights || [];
+    const notes = insights.interventions || [];
+
+    document.getElementById('kpiStudents').textContent = stats.total_students || 0;
+    document.getElementById('kpiSubjects').textContent = stats.my_subjects || 0;
+    document.getElementById('kpiAtt').textContent = `${stats.avg_attendance || 0}%`;
+    document.getElementById('kpiAtRisk').textContent = atRisk.length;
+
+    renderSvgBarChart(document.getElementById('subPerfChart'), subAnalytics.map(s => ({
+      label: s.subject,
+      value: s.avg_marks,
+      color: s.avg_marks >= 70 ? 'var(--green)' : s.avg_marks >= 50 ? 'var(--accent)' : 'var(--red)',
+    })), { max: 100, suffix: '%' });
+
+    document.getElementById('subAnalyticsBody').innerHTML = subAnalytics.map(s => `
+      <tr>
+        <td><strong>${escapeHtml(s.subject)}</strong></td>
+        <td class="mono">${s.students}</td>
+        <td class="mono">${s.avg_marks}%</td>
+        <td class="mono">${s.pass_rate}%</td>
+        <td><span class="badge ${s.avg_attendance >= 75 ? 'badge-green' : 'badge-red'}">${s.avg_attendance}%</span></td>
+        <td class="mono">${s.quiz_accuracy !== null ? s.quiz_accuracy + '%' : '—'}</td>
+      </tr>`).join('') || '<tr><td colspan="6" class="empty-state">No assigned subjects</td></tr>';
+
+    document.getElementById('atRiskBody').innerHTML = atRisk.map(r => {
+      const deltaStr = r.internal_delta >= 0 ? `+${r.internal_delta}` : `${r.internal_delta}`;
+      return `<tr>
+        <td><div class="student-cell"><div class="avatar">${escapeHtml(r.avatar || r.name.slice(0, 2).toUpperCase())}</div><div><strong>${escapeHtml(r.name)}</strong><div class="sub-text">${escapeHtml(r.roll_no)}</div></div></div></td>
+        <td>${escapeHtml(r.subject)}</td>
+        <td><span class="badge ${r.attendance_pct >= 75 ? 'badge-green' : 'badge-red'}">${r.attendance_pct}%</span></td>
+        <td class="mono">${r.marks_pct}% (${escapeHtml(r.grade)})</td>
+        <td class="mono ${r.internal_delta < 0 ? 'text-red' : 'text-green'}">${deltaStr} (${r.insem1}→${r.insem2})</td>
+        <td>${r.reasons.map(rs => `<span class="badge badge-orange" style="margin:2px">${escapeHtml(rs)}</span>`).join('')}</td>
+        <td><button type="button" class="btn-xs" data-sid="${escapeHtml(r.sid)}" data-sub="${escapeHtml(r.subject)}" data-name="${escapeHtml(r.name)}" onclick="openNoteModal(this)">Add Note</button></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" class="empty-state">No at-risk students flagged in your subjects.</td></tr>';
+
+    document.getElementById('studentsOverviewBody').innerHTML = students.slice(0, 12).map(s => `
+      <tr>
+        <td><div><strong>${escapeHtml(s.name)}</strong><div class="sub-text">${escapeHtml(s.roll_no)}</div></div></td>
+        <td>${escapeHtml(s.subject)}</td>
+        <td class="mono">${s.attendance_pct}%</td>
+        <td class="mono">${s.marks_pct}% (${escapeHtml(s.grade)})</td>
+        <td class="mono">${s.quiz_accuracy !== null ? s.quiz_accuracy + '%' : '—'}</td>
+      </tr>`).join('') || '<tr><td colspan="5" class="empty-state">No student records</td></tr>';
+
+    document.getElementById('interventionsList').innerHTML = notes.length
+      ? notes.slice(0, 8).map(n => `
+        <div class="ann-item">
+          <div class="ann-content">
+            <div class="ann-title">${escapeHtml(n.student_name)} · <span class="badge badge-purple">${escapeHtml(n.subject)}</span></div>
+            <div class="ann-body">${escapeHtml(n.note)}</div>
+          </div>
+          <div class="ann-date">${escapeHtml(n.date)}</div>
+        </div>`).join('')
+      : '<div class="empty-state">No intervention notes recorded yet.</div>';
+  } catch (err) {
+    showToast('Failed to load faculty insights', 'error');
+  }
+}
+
+function openNoteModal(btn) {
+  document.getElementById('n_sid').value = btn.dataset.sid;
+  document.getElementById('n_sub').value = btn.dataset.sub;
+  document.getElementById('n_text').value = '';
+  document.getElementById('noteInfo').innerHTML = `<strong>${escapeHtml(btn.dataset.name)}</strong> · ${escapeHtml(btn.dataset.sub)}`;
+  openModal('noteModal');
+}
+
+async function saveIntervention() {
+  const sid = document.getElementById('n_sid').value;
+  const subject = document.getElementById('n_sub').value;
+  const note = document.getElementById('n_text').value.trim();
+  const notify_student = document.getElementById('n_notify').checked;
+  if (!note) { showToast('Please enter an intervention note', 'error'); return; }
+  const res = await fetch('/api/faculty/interventions', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({sid, subject, note, notify_student})
+  });
+  const d = await res.json();
+  if (d.success) {
+    closeModal('noteModal');
+    loadDashboard();
+    showToast('Intervention note saved');
+  } else {
+    showToast(d.error || 'Failed to save note', 'error');
+  }
+}
+
+loadDashboard();
+</script>
+{% endblock %}

@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}ML Predictions – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>ML Predictions</h1><span class="header-sub">Run student performance classification with model comparison and feature weights</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3>Prediction Inputs</h3>
+            <select id="studentPreset" class="filter-select" onchange="applyStudentPreset()" style="max-width:220px">
+              <option value="">Load student metrics…</option>
+            </select>
+          </div>
+          <div class="card-body">
+            <div class="form-group">
+              <label>Classification Model</label>
+              <select id="modelSelect">
+                <option value="logistic_regression">Logistic Regression (Best)</option>
+                <option value="svm">SVM</option>
+                <option value="random_forest">Random Forest</option>
+                <option value="gradient_boosting">Gradient Boosting</option>
+              </select>
+            </div>
+            <div class="slider-group">
+              <label>Study Hours / Day <span id="sv_study">3.5</span>h</label>
+              <input type="range" min="0" max="12" step="0.5" value="3.5" oninput="updateSlider('sv_study',this.value)" id="s_study"/>
+            </div>
+            <div class="slider-group">
+              <label>Attendance Rate <span id="sv_att">75</span>%</label>
+              <input type="range" min="0" max="100" step="1" value="75" oninput="updateSlider('sv_att',this.value)" id="s_att"/>
+            </div>
+            <div class="slider-group">
+              <label>Previous GPA <span id="sv_gpa">3.0</span></label>
+              <input type="range" min="0" max="4" step="0.1" value="3.0" oninput="updateSlider('sv_gpa',this.value)" id="s_gpa"/>
+            </div>
+            <div class="slider-group">
+              <label>Assignments Completed <span id="sv_asgn">75</span>%</label>
+              <input type="range" min="0" max="100" step="1" value="75" oninput="updateSlider('sv_asgn',this.value)" id="s_asgn"/>
+            </div>
+            <div class="slider-group">
+              <label>Sleep Hours <span id="sv_sleep">7</span>h</label>
+              <input type="range" min="3" max="12" step="0.5" value="7" oninput="updateSlider('sv_sleep',this.value)" id="s_sleep"/>
+            </div>
+            <div class="slider-group">
+              <label>Stress Level <span id="sv_stress">5</span>/10</label>
+              <input type="range" min="1" max="10" step="1" value="5" oninput="updateSlider('sv_stress',this.value)" id="s_stress"/>
+            </div>
+            <div class="slider-group">
+              <label>Motivation Score <span id="sv_motiv">7</span>/10</label>
+              <input type="range" min="1" max="10" step="1" value="7" oninput="updateSlider('sv_motiv',this.value)" id="s_motiv"/>
+            </div>
+            <div class="slider-group">
+              <label>Tutoring Sessions / Month <span id="sv_tutor">2</span></label>
+              <input type="range" min="0" max="10" step="1" value="2" oninput="updateSlider('sv_tutor',this.value)" id="s_tutor"/>
+            </div>
+            <div class="form-row">
+              <div class="form-group half">
+                <label>Extracurricular</label>
+                <select id="s_extra"><option value="0">No</option><option value="1" selected>Yes</option></select>
+              </div>
+              <div class="form-group half">
+                <label>Part-time Job</label>
+                <select id="s_job"><option value="0" selected>No</option><option value="1">Yes</option></select>
+              </div>
+            </div>
+            <button type="button" class="btn-primary btn-full" onclick="predict()">Run Prediction</button>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card">
+            <div class="card-header"><h3>Prediction Output</h3></div>
+            <div class="card-body" id="resultBox">
+              <div class="empty-state">Select a student preset or adjust inputs, then run the prediction model.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Random Forest Feature Importance</h3></div>
+            <div class="card-body" id="importanceBox"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Trained Model Benchmarks (400 Synthetic Test Samples)</h3></div>
+        <div class="card-body" id="metricsBox"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let studentsCache = [];
+
+function updateSlider(id, val) {
+  document.getElementById(id).textContent = val;
+}
+
+async function init() {
+  const [students, metrics] = await Promise.all([
+    fetch('/api/admin/students').then(r => r.json()),
+    fetch('/api/admin/model-metrics').then(r => r.json()),
+  ]);
+  studentsCache = Array.isArray(students) ? students : [];
+  const sel = document.getElementById('studentPreset');
+  studentsCache.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s.id;
+    o.textContent = `${s.name} (${s.avg_attendance}% att · GPA ${s.gpa ?? 0})`;
+    sel.appendChild(o);
+  });
+
+  renderMetrics(metrics);
+}
+
+function applyStudentPreset() {
+  const sid = document.getElementById('studentPreset').value;
+  const s = studentsCache.find(x => x.id === sid);
+  if (!s) return;
+  const att = Math.round(s.avg_attendance || 75);
+  const gpa = Math.min(4, Math.max(0, Number(s.gpa || 2.8))).toFixed(1);
+  document.getElementById('s_att').value = att;
+  updateSlider('sv_att', att);
+  document.getElementById('s_gpa').value = gpa;
+  updateSlider('sv_gpa', gpa);
+  if (s.study_profile) {
+    const p = s.study_profile;
+    document.getElementById('s_study').value = p.study_hours_per_day ?? 3.5;
+    updateSlider('sv_study', p.study_hours_per_day ?? 3.5);
+    document.getElementById('s_asgn').value = p.assignments_completed ?? 75;
+    updateSlider('sv_asgn', p.assignments_completed ?? 75);
+    document.getElementById('s_sleep').value = p.sleep_hours ?? 7;
+    updateSlider('sv_sleep', p.sleep_hours ?? 7);
+    document.getElementById('s_stress').value = p.stress_level ?? 5;
+    updateSlider('sv_stress', p.stress_level ?? 5);
+    document.getElementById('s_motiv').value = p.motivation_score ?? 7;
+    updateSlider('sv_motiv', p.motivation_score ?? 7);
+    document.getElementById('s_tutor').value = p.tutoring_sessions ?? 2;
+    updateSlider('sv_tutor', p.tutoring_sessions ?? 2);
+  }
+  predict();
+}
+
+async function predict() {
+  const features = {
+    study_hours_per_day: document.getElementById('s_study').value,
+    attendance_rate: document.getElementById('s_att').value,
+    previous_gpa: document.getElementById('s_gpa').value,
+    assignments_completed: document.getElementById('s_asgn').value,
+    sleep_hours: document.getElementById('s_sleep').value,
+    stress_level: document.getElementById('s_stress').value,
+    motivation_score: document.getElementById('s_motiv').value,
+    tutoring_sessions: document.getElementById('s_tutor').value,
+    extracurricular_activities: document.getElementById('s_extra').value,
+    part_time_job: document.getElementById('s_job').value,
+    parental_education: 2, internet_access: 1,
+  };
+  const model = document.getElementById('modelSelect').value;
+  document.getElementById('resultBox').innerHTML = renderSkeletonRows(4);
+  const res = await fetch('/api/admin/predict', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({model, features})});
+  const data = await res.json();
+  if (data.error) {
+    document.getElementById('resultBox').innerHTML = `<div class="error-state">${escapeHtml(data.error)}</div>`;
+    return;
+  }
+  const colors = { Excellent: 'var(--green)', Good: 'var(--blue)', Average: 'var(--yellow)', Poor: 'var(--red)' };
+  const riskColors = { Low: 'badge-green', Medium: 'badge-orange', High: 'badge-red' };
+  document.getElementById('resultBox').innerHTML = `
+    <div class="result-hero">
+      <div class="result-label">Predicted Tier · ${escapeHtml((data.model_used || model).replace(/_/g, ' '))}</div>
+      <div class="result-val" style="color:${colors[data.prediction] || 'var(--accent2)'}">${escapeHtml(data.prediction)}</div>
+      <span class="badge ${riskColors[data.risk_level] || 'badge-orange'}">Risk: ${escapeHtml(data.risk_level)}</span>
+      <div class="sub-text" style="margin-top:8px">${escapeHtml(data.training_note || '')}</div>
+    </div>
+    <div>
+      ${Object.entries(data.probabilities || {}).map(([cls, p]) => `
+        <div class="bar-row">
+          <span class="bar-label">${escapeHtml(cls)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${(p * 100).toFixed(0)}%;background:${colors[cls] || 'var(--accent)'}"></div></div>
+          <span class="bar-val">${(p * 100).toFixed(1)}%</span>
+        </div>`).join('')}
+    </div>
+    <div class="tips-section">
+      <div class="tips-label">Actionable Recommendations</div>
+      ${(data.tips || []).map(t => `<div class="tip-item">• ${escapeHtml(t)}</div>`).join('')}
+    </div>`;
+}
+
+function renderMetrics(metrics) {
+  if (metrics.models) {
+    document.getElementById('metricsBox').innerHTML = `
+      <div class="table-wrap"><table class="data-table">
+        <thead><tr><th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1 Score</th><th>Status</th></tr></thead>
+        <tbody>${metrics.models.map(m => `
+          <tr>
+            <td><strong>${escapeHtml(m.model.replace(/_/g, ' '))}</strong></td>
+            <td class="mono">${m.accuracy}%</td>
+            <td class="mono">${m.precision}%</td>
+            <td class="mono">${m.recall}%</td>
+            <td class="mono">${m.f1_score}%</td>
+            <td>${m.model === metrics.best_model ? '<span class="badge badge-green">Best</span>' : '<span class="badge">Available</span>'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>`;
+  }
+  const imp = metrics.feature_importance || {};
+  const sortedImp = Object.entries(imp).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  document.getElementById('importanceBox').innerHTML = sortedImp.map(([k, v]) => `
+    <div class="bar-row">
+      <span class="bar-label">${escapeHtml(k.replace(/_/g, ' '))}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${(v * 100 * 3).toFixed(0)}%"></div></div>
+      <span class="bar-val">${(v * 100).toFixed(1)}%</span>
+    </div>`).join('') || '<div class="empty-state">No feature importance data.</div>';
+}
+
+init();
+</script>
+{% endblock %}

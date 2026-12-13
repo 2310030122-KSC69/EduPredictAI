@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Audit Logs – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Reports &amp; Audit Logs</h1><span class="header-sub">Attendance, component marks, institutional summary, and administrative trail</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="report-tabs" role="tablist">
+        <button type="button" class="rtab active" onclick="switchTab('attendance', this)">Attendance Report</button>
+        <button type="button" class="rtab" onclick="switchTab('marks', this)">Marks Report</button>
+        <button type="button" class="rtab" onclick="switchTab('summary', this)">Summary Report</button>
+        <button type="button" class="rtab" onclick="switchTab('audit', this)">Audit Log</button>
+      </div>
+
+      <!-- ATTENDANCE REPORT -->
+      <div id="tab-attendance">
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-body toolbar">
+            <select id="att-period" class="filter-select">
+              <option value="day">Day</option>
+              <option value="week" selected>Week</option>
+              <option value="month">Month</option>
+            </select>
+            <input type="date" id="att-date" class="filter-select"/>
+            <select id="att-student" class="filter-select"><option value="">All Students</option></select>
+            <button type="button" class="btn-primary btn-sm" onclick="loadAttReport()">Generate Report</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="exportAttCSV()">Export CSV</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="att-kpis" style="margin-bottom:14px"></div>
+        <div id="att-alerts"></div>
+
+        <div class="card">
+          <div class="card-header"><h3 id="att-report-title">Attendance Report</h3></div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="data-table" id="attReportTable">
+                <thead id="attReportHead"></thead>
+                <tbody id="attReportBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MARKS REPORT -->
+      <div id="tab-marks" style="display:none">
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-body toolbar">
+            <select id="mks-student" class="filter-select"><option value="">All Students</option></select>
+            <select id="mks-component" class="filter-select">
+              <option value="all">All Components</option>
+              <option value="insem1">InSem 1</option>
+              <option value="insem_lab">InSem Lab</option>
+              <option value="insem2">InSem 2</option>
+              <option value="end_sem">End Sem</option>
+              <option value="end_lab">End Lab</option>
+            </select>
+            <button type="button" class="btn-primary btn-sm" onclick="loadMarksReport()">Generate Report</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="exportMarksCSV()">Export CSV</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-header"><h3>Marks Report – Component Breakdown</h3></div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Student</th><th>Subject</th>
+                    <th>InSem 1 /25</th><th>InSem Lab /25</th><th>InSem 2 /25</th>
+                    <th>End Sem /50</th><th>End Lab /25</th>
+                    <th>Total /150</th><th>%</th><th>Grade</th>
+                  </tr>
+                </thead>
+                <tbody id="marksReportBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Component-wise Average Performance</h3></div>
+          <div class="card-body" id="componentChart"></div>
+        </div>
+      </div>
+
+      <!-- SUMMARY REPORT -->
+      <div id="tab-summary" style="display:none">
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-body toolbar">
+            <button type="button" class="period-btn active" onclick="loadSummary('day', this)">Today</button>
+            <button type="button" class="period-btn" onclick="loadSummary('week', this)">This Week</button>
+            <button type="button" class="period-btn" onclick="loadSummary('month', this)">This Month</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="summary-kpis" style="margin-bottom:14px"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3>Low Attendance Students (&lt; 75%)</h3></div>
+            <div class="card-body" id="summary-low-att"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Top Performers</h3></div>
+            <div class="card-body" id="summary-top"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AUDIT LOG -->
+      <div id="tab-audit" style="display:none">
+        <div class="card">
+          <div class="card-header">
+            <h3>Administrative Audit Log</h3>
+            <button type="button" class="btn-sm" onclick="loadAuditLogs()">Refresh</button>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+                <tbody id="auditBody"><tr><td colspan="6" class="loading-row">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let allStudents = [], attReportData = [], marksReportData = [];
+
+async function init() {
+  allStudents = await fetch('/api/admin/students').then(r => r.json());
+  const opts = allStudents.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(s.roll_no)})</option>`).join('');
+  document.getElementById('att-student').innerHTML = '<option value="">All Students</option>' + opts;
+  document.getElementById('mks-student').innerHTML = '<option value="">All Students</option>' + opts;
+  document.getElementById('att-date').value = new Date().toISOString().split('T')[0];
+  loadSummary('week', document.querySelectorAll('.period-btn')[1]);
+  loadAttReport();
+  loadMarksReport();
+  loadAuditLogs();
+}
+
+function switchTab(tab, btn) {
+  document.querySelectorAll('[id^="tab-"]').forEach(el => el.style.display = 'none');
+  document.getElementById('tab-' + tab).style.display = '';
+  document.querySelectorAll('.rtab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+async function loadAttReport() {
+  const period = document.getElementById('att-period').value;
+  const dateVal = document.getElementById('att-date').value || new Date().toISOString().split('T')[0];
+  const sid = document.getElementById('att-student').value;
+  const data = await fetch(`/api/admin/reports/attendance?period=${encodeURIComponent(period)}&date=${encodeURIComponent(dateVal)}&sid=${encodeURIComponent(sid)}`).then(r => r.json());
+  attReportData = data;
+  renderAttReport(data);
+}
+
+function renderAttReport(data) {
+  const periodLabel = { day: 'Day', week: 'Week', month: 'Month' }[data.period] || '';
+  document.getElementById('att-report-title').textContent = `Attendance Report · ${periodLabel}`;
+
+  let totalP = 0, totalA = 0, below75 = 0;
+  data.report.forEach(st => {
+    Object.values(st.subjects).forEach(s => {
+      totalP += s.present;
+      totalA += s.total - s.present;
+      if (s.rate !== null && s.rate < 75) below75++;
+    });
+  });
+  const totalSess = totalP + totalA;
+  document.getElementById('att-kpis').innerHTML = `
+    <div class="kpi-card kpi-green"><div class="kpi-icon">${icon('check', 18)}</div><div class="kpi-content"><div class="kpi-val">${totalP}</div><div class="kpi-label">Present sessions</div></div></div>
+    <div class="kpi-card kpi-red"><div class="kpi-icon">${icon('x', 18)}</div><div class="kpi-content"><div class="kpi-val">${totalA}</div><div class="kpi-label">Absent sessions</div></div></div>
+    <div class="kpi-card kpi-blue"><div class="kpi-icon">${icon('chart', 18)}</div><div class="kpi-content"><div class="kpi-val">${totalSess > 0 ? ((totalP / totalSess) * 100).toFixed(1) : 0}%</div><div class="kpi-label">Attendance rate</div></div></div>
+    <div class="kpi-card kpi-orange"><div class="kpi-icon">${icon('alert', 18)}</div><div class="kpi-content"><div class="kpi-val">${below75}</div><div class="kpi-label">Subject alerts &lt; 75%</div></div></div>`;
+
+  const lowList = data.report.filter(st => Object.values(st.subjects).some(s => s.rate !== null && s.rate < 75));
+  document.getElementById('att-alerts').innerHTML = lowList.length ? `
+    <div class="alert-row" style="margin-bottom:14px"><strong>${lowList.length} student(s)</strong> have subjects below 75% in this window: ${lowList.map(s => escapeHtml(s.name)).join(', ')}</div>` : '';
+
+  const allSubs = new Set();
+  data.report.forEach(st => Object.keys(st.subjects).forEach(s => allSubs.add(s)));
+  const subs = [...allSubs];
+
+  if (data.period === 'day') {
+    document.getElementById('attReportHead').innerHTML = `<tr><th>Student</th>${subs.map(s => `<th>${escapeHtml(s)}</th>`).join('')}<th>Overall</th></tr>`;
+    document.getElementById('attReportBody').innerHTML = data.report.map(st => {
+      const cells = subs.map(sub => {
+        const d = st.subjects[sub];
+        if (!d || d.total === 0) return '<td class="text-muted">—</td>';
+        const rec = d.records[0];
+        return `<td class="${rec?.status === 'present' ? 'text-green' : 'text-red'}">${rec?.status === 'present' ? 'Present' : 'Absent'}</td>`;
+      }).join('');
+      const rates = Object.values(st.subjects).filter(s => s.rate !== null).map(s => s.rate);
+      const overall = rates.length ? (rates.reduce((a, b) => a + b, 0) / rates.length).toFixed(1) + '%' : '—';
+      return `<tr><td><div class="student-cell"><div class="avatar">${escapeHtml(st.avatar || st.name.slice(0, 2).toUpperCase())}</div><div><strong>${escapeHtml(st.name)}</strong><div class="sub-text">${escapeHtml(st.roll_no)}</div></div></div></td>${cells}<td class="mono"><strong>${overall}</strong></td></tr>`;
+    }).join('') || '<tr><td colspan="12" class="loading-row">No data</td></tr>';
+  } else {
+    document.getElementById('attReportHead').innerHTML = `<tr><th>Student</th>${subs.map(s => `<th>${escapeHtml(s)}</th>`).join('')}<th>Overall</th></tr>`;
+    document.getElementById('attReportBody').innerHTML = data.report.map(st => {
+      const cells = subs.map(sub => {
+        const d = st.subjects[sub];
+        if (!d) return '<td class="text-muted">—</td>';
+        const pct = d.rate !== null ? d.rate : (d.total > 0 ? ((d.present / d.total) * 100).toFixed(1) : '—');
+        const cls = pct !== '—' && Number(pct) < 75 ? 'text-red' : 'text-green';
+        return `<td class="${cls} mono">${d.present}/${d.total}<div class="sub-text">${pct}%</div></td>`;
+      }).join('');
+      const rates = Object.values(st.subjects).filter(s => s.total > 0).map(s => s.present / s.total * 100);
+      const overall = rates.length ? (rates.reduce((a, b) => a + b, 0) / rates.length).toFixed(1) + '%' : '—';
+      return `<tr><td><div class="student-cell"><div class="avatar">${escapeHtml(st.avatar || st.name.slice(0, 2).toUpperCase())}</div><div><strong>${escapeHtml(st.name)}</strong><div class="sub-text">${escapeHtml(st.roll_no)}</div></div></div></td>${cells}<td class="mono"><strong>${overall}</strong></td></tr>`;
+    }).join('') || '<tr><td colspan="12" class="loading-row">No data</td></tr>';
+  }
+}
+
+async function loadMarksReport() {
+  const sid = document.getElementById('mks-student').value;
+  const comp = document.getElementById('mks-component').value;
+  const data = await fetch(`/api/admin/reports/marks?sid=${encodeURIComponent(sid)}&component=${encodeURIComponent(comp)}`).then(r => r.json());
+  marksReportData = data;
+  renderMarksReport(data);
+}
+
+function renderMarksReport(data) {
+  const rows = [];
+  const compTotals = { insem1: 0, insem_lab: 0, insem2: 0, end_sem: 0, end_lab: 0, count: 0 };
+  data.report.forEach(st => {
+    const entries = Object.entries(st.subjects || {});
+    entries.forEach(([sub, m], i) => {
+      compTotals.insem1 += m.insem1; compTotals.insem_lab += m.insem_lab;
+      compTotals.insem2 += m.insem2; compTotals.end_sem += m.end_sem;
+      compTotals.end_lab += m.end_lab; compTotals.count++;
+      rows.push(`<tr>
+        ${i === 0 ? `<td rowspan="${entries.length}"><div class="student-cell"><div class="avatar">${escapeHtml(st.avatar || st.name.slice(0, 2).toUpperCase())}</div><div><strong>${escapeHtml(st.name)}</strong><div class="sub-text">${escapeHtml(st.roll_no)}</div></div></div></td>` : ''}
+        <td><strong>${escapeHtml(sub)}</strong></td>
+        <td class="mono">${m.insem1}/25</td>
+        <td class="mono">${m.insem_lab}/25</td>
+        <td class="mono">${m.insem2}/25</td>
+        <td class="mono">${m.end_sem}/50</td>
+        <td class="mono">${m.end_lab}/25</td>
+        <td class="mono"><strong>${m.total}/150</strong></td>
+        <td class="mono">${m.percentage}%</td>
+        <td><span class="badge ${gradeBadgeClass(m.grade)}">${escapeHtml(m.grade)}</span></td>
+      </tr>`);
+    });
+  });
+  document.getElementById('marksReportBody').innerHTML = rows.join('') || '<tr><td colspan="10" class="loading-row">No data</td></tr>';
+
+  const n = compTotals.count || 1;
+  renderSvgBarChart(document.getElementById('componentChart'), [
+    { label: 'InSem 1', value: Number(((compTotals.insem1 / n) / 25 * 100).toFixed(1)), color: 'var(--blue)' },
+    { label: 'InSem Lab', value: Number(((compTotals.insem_lab / n) / 25 * 100).toFixed(1)), color: 'var(--teal)' },
+    { label: 'InSem 2', value: Number(((compTotals.insem2 / n) / 25 * 100).toFixed(1)), color: 'var(--accent2)' },
+    { label: 'End Sem', value: Number(((compTotals.end_sem / n) / 50 * 100).toFixed(1)), color: 'var(--yellow)' },
+    { label: 'End Lab', value: Number(((compTotals.end_lab / n) / 25 * 100).toFixed(1)), color: 'var(--green)' },
+  ], { max: 100, suffix: '%' });
+}
+
+async function loadSummary(period, btn) {
+  document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const data = await fetch(`/api/admin/reports/summary?period=${encodeURIComponent(period)}`).then(r => r.json());
+
+  document.getElementById('summary-kpis').innerHTML = `
+    <div class="kpi-card kpi-blue"><div class="kpi-icon">${icon('calendar', 18)}</div><div class="kpi-content"><div class="kpi-val" style="font-size:15px">${escapeHtml(data.label)}</div><div class="kpi-label">Report window</div></div></div>
+    <div class="kpi-card kpi-green"><div class="kpi-icon">${icon('check', 18)}</div><div class="kpi-content"><div class="kpi-val">${data.total_present}</div><div class="kpi-label">Total present</div></div></div>
+    <div class="kpi-card kpi-orange"><div class="kpi-icon">${icon('x', 18)}</div><div class="kpi-content"><div class="kpi-val">${data.total_absent}</div><div class="kpi-label">Total absent</div></div></div>
+    <div class="kpi-card kpi-purple"><div class="kpi-icon">${icon('chart', 18)}</div><div class="kpi-content"><div class="kpi-val">${data.attendance_rate}%</div><div class="kpi-label">Attendance rate</div></div></div>`;
+
+  document.getElementById('summary-low-att').innerHTML = data.low_attendance_students.length
+    ? data.low_attendance_students.map(s => `
+      <div class="detail-row">
+        <div><strong>${escapeHtml(s.name)}</strong><div class="sub-text">${escapeHtml(s.roll_no)}</div></div>
+        <span class="badge badge-red">${s.rate}%</span>
+      </div>`).join('')
+    : '<div class="empty-state">No students below 75% in this period.</div>';
+
+  const marksAll = await fetch('/api/admin/marks').then(r => r.json());
+  const tops = Object.entries(marksAll).map(([, d]) => {
+    const subs = Object.values(d.subjects || {});
+    const avg = subs.length ? (subs.reduce((a, s) => a + s.percentage, 0) / subs.length).toFixed(1) : 0;
+    return { name: d.name, roll_no: d.roll_no, avg: Number(avg) };
+  }).sort((a, b) => b.avg - a.avg).slice(0, 5);
+
+  document.getElementById('summary-top').innerHTML = tops.map((s, i) => `
+    <div class="detail-row">
+      <div><span class="mono" style="color:var(--muted);margin-right:8px">#${i + 1}</span><strong>${escapeHtml(s.name)}</strong><div class="sub-text">${escapeHtml(s.roll_no)}</div></div>
+      <span class="badge badge-green">${s.avg}%</span>
+    </div>`).join('') || '<div class="empty-state">No marks data.</div>';
+}
+
+async function loadAuditLogs() {
+  const logs = await fetch('/api/admin/audit-logs?limit=100').then(r => r.json());
+  document.getElementById('auditBody').innerHTML = (Array.isArray(logs) && logs.length)
+    ? logs.map(l => `
+      <tr>
+        <td class="mono">${escapeHtml(l.timestamp)}</td>
+        <td>${escapeHtml(l.actor_name)}</td>
+        <td><span class="badge">${escapeHtml(l.actor_role)}</span></td>
+        <td><code>${escapeHtml(l.action)}</code></td>
+        <td><code>${escapeHtml(l.target)}</code></td>
+        <td>${escapeHtml(l.details)}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="6" class="empty-state">No audit logs recorded yet.</td></tr>';
+}
+
+function exportAttCSV() {
+  if (!attReportData.report) return;
+  const rows = [['Student', 'Roll No', 'Subject', 'Present', 'Total', 'Rate%']];
+  attReportData.report.forEach(st => {
+    Object.entries(st.subjects).forEach(([sub, d]) => rows.push([st.name, st.roll_no, sub, d.present, d.total, d.rate ?? '']));
+  });
+  dlCSV(rows, 'attendance_report.csv');
+}
+
+function exportMarksCSV() {
+  if (!marksReportData.report) return;
+  const rows = [['Student', 'Roll No', 'Subject', 'InSem1', 'InSemLab', 'InSem2', 'EndSem', 'EndLab', 'Total', '%', 'Grade']];
+  marksReportData.report.forEach(st => {
+    Object.entries(st.subjects || {}).forEach(([sub, m]) => {
+      rows.push([st.name, st.roll_no, sub, m.insem1, m.insem_lab, m.insem2, m.end_sem, m.end_lab, m.total, m.percentage, m.grade]);
+    });
+  });
+  dlCSV(rows, 'marks_report.csv');
+}
+
+function dlCSV(rows, name) {
+  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
+  a.download = name;
+  a.click();
+}
+
+init();
+</script>
+{% endblock %}

@@ -1,0 +1,337 @@
+{% extends "base.html" %}
+{% block title %}Student Dashboard – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "student_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title">
+        <h1>Student Dashboard</h1>
+        <span class="header-sub">{{ user.name if user else 'Student' }} · Performance, predictions, and learning focus</span>
+      </div>
+      <div class="header-right">
+        <div class="header-date" id="headerDate"></div>
+        <button type="button" class="notif-bell" onclick="toggleNotif()" aria-label="Toggle notifications">
+          <span data-icon="bell" data-size="16"></span>
+          <span class="notif-count" id="notifCount" style="display:none"></span>
+        </button>
+        <div class="header-avatar">{{ user.name[:2].upper() if user else 'ST' }}</div>
+      </div>
+    </header>
+
+    <div class="notif-panel" id="notifPanel">
+      <div class="notif-panel-header">
+        <span>Notifications</span>
+        <button type="button" class="btn-xs" onclick="toggleNotif()">Close</button>
+      </div>
+      <div id="notifList"></div>
+    </div>
+
+    <div class="page-body page-enter">
+      <div class="student-hero-banner" id="studentBanner">
+        <div class="profile-avatar" id="bannerAvatar" style="margin:0;width:52px;height:52px;font-size:18px">{{ user.name[:2].upper() if user else 'ST' }}</div>
+        <div style="flex:1;min-width:180px">
+          <div style="font-size:18px;font-weight:600" id="bannerName">{{ user.name if user else 'Student' }}</div>
+          <div class="sub-text" id="bannerMeta">Loading student profile…</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn-secondary btn-sm" onclick="openStudyProfile()">Study Habits</button>
+          <a href="/student/quiz" class="btn-primary btn-sm">Practice Weak Topics</a>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="grid-analytics">
+        <div class="card card-accent" id="perfCard">
+          <div class="card-header">
+            <h3>Performance Prediction &amp; Risk Explanation</h3>
+            <span class="badge" id="modelUsedBadge">Model</span>
+          </div>
+          <div class="card-body" id="perfBody"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Weak Subjects &amp; Next Steps</h3>
+            <a href="/student/quiz" class="btn-sm">Quiz Arena</a>
+          </div>
+          <div class="card-body" id="weakSubjectsBox"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3>Exam Stage Progression</h3>
+            <a href="/student/marks" class="btn-sm">Full marks</a>
+          </div>
+          <div class="card-body" id="stageTrendChart"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Today's Schedule</h3>
+            <span id="todayDay" class="badge badge-blue"></span>
+          </div>
+          <div class="card-body" id="todaySchedule"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><h3>Subject Marks</h3><a href="/student/marks" class="btn-sm">Details</a></div>
+          <div class="card-body" id="marksSummary"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Subject Attendance</h3><a href="/student/attendance" class="btn-sm">Details</a></div>
+          <div class="card-body" id="attendanceSummary"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Announcements</h3></div>
+        <div class="card-body" id="annList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Study Habits Modal -->
+<div class="modal-overlay" id="habitsModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Update Study Habits</h3><button type="button" onclick="closeModal('habitsModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="modal-info">Attendance and GPA are measured automatically from your academic records. Update your study habits below for a personalized prediction.</div>
+      <div class="form-grid">
+        <div class="form-group"><label>Study hours / day (0–12)</label><input id="sp_study" type="number" min="0" max="12" step="0.5"/></div>
+        <div class="form-group"><label>Assignments completed % (0–100)</label><input id="sp_asgn" type="number" min="0" max="100" step="1"/></div>
+        <div class="form-group"><label>Sleep hours / night (3–12)</label><input id="sp_sleep" type="number" min="3" max="12" step="0.5"/></div>
+        <div class="form-group"><label>Tutoring sessions / month (0–10)</label><input id="sp_tutor" type="number" min="0" max="10" step="1"/></div>
+        <div class="form-group"><label>Stress level (1–10)</label><input id="sp_stress" type="number" min="1" max="10" step="1"/></div>
+        <div class="form-group"><label>Motivation score (1–10)</label><input id="sp_motiv" type="number" min="1" max="10" step="1"/></div>
+        <div class="form-group"><label>Extracurricular activities (0–5)</label><input id="sp_extra" type="number" min="0" max="5" step="1"/></div>
+        <div class="form-group"><label>Part-time job</label><select id="sp_job"><option value="0">No</option><option value="1">Yes</option></select></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('habitsModal')">Cancel</button>
+      <button type="button" class="btn-primary" onclick="saveStudyProfile()">Save &amp; Recompute</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+document.getElementById('headerDate').textContent = new Date().toLocaleDateString('en-IN', {
+  weekday: 'long', year: 'numeric', month: 'short', day: 'numeric'
+});
+document.getElementById('todayDay').textContent = dayNames[new Date().getDay()];
+
+function toggleNotif() {
+  document.getElementById('notifPanel').classList.toggle('active');
+}
+
+async function loadDashboard() {
+  document.getElementById('perfBody').innerHTML = renderSkeletonRows(4);
+  try {
+    const [profile, marks, att, anns, notifs, tt, perf, recs] = await Promise.all([
+      fetch('/api/student/profile').then(r => r.json()),
+      fetch('/api/student/marks').then(r => r.json()),
+      fetch('/api/student/attendance').then(r => r.json()),
+      fetch('/api/student/announcements').then(r => r.json()),
+      fetch('/api/student/notifications').then(r => r.json()),
+      fetch('/api/student/timetable').then(r => r.json()),
+      fetch('/api/student/performance').then(r => r.json()),
+      fetch('/api/student/quiz/recommendations').then(r => r.json()),
+    ]);
+
+    if (profile && profile.name) {
+      document.getElementById('bannerAvatar').textContent = profile.avatar || profile.name.slice(0, 2).toUpperCase();
+      document.getElementById('bannerName').textContent = profile.name;
+      document.getElementById('bannerMeta').textContent = `${profile.roll_no || ''} · ${profile.course || ''} · Semester ${profile.semester || ''}`;
+    }
+
+    const attRates = Object.values(att).map(d => d.rate);
+    const avgAtt = attRates.length ? (attRates.reduce((a, b) => a + b, 0) / attRates.length).toFixed(1) : 0;
+    const pcts = Object.values(marks).map(m => m.percentage);
+    const avgMarks = pcts.length ? (pcts.reduce((a, b) => a + b, 0) / pcts.length).toFixed(1) : 0;
+    const unread = notifs.filter(n => !n.read).length;
+    if (unread > 0) {
+      const nc = document.getElementById('notifCount');
+      nc.textContent = unread;
+      nc.style.display = 'flex';
+    }
+
+    const qz = perf.quiz_summary || {};
+    document.getElementById('kpiGrid').innerHTML = `
+      <div class="kpi-card kpi-blue"><div class="kpi-icon">${icon('calendar', 18)}</div><div class="kpi-content"><div class="kpi-val">${avgAtt}%</div><div class="kpi-label">Avg attendance</div><div class="kpi-sub">75% minimum threshold</div></div></div>
+      <div class="kpi-card kpi-green"><div class="kpi-icon">${icon('clipboard', 18)}</div><div class="kpi-content"><div class="kpi-val">${avgMarks}%</div><div class="kpi-label">Avg marks</div><div class="kpi-sub">Estimated GPA ${perf.gpa ?? 0}</div></div></div>
+      <div class="kpi-card kpi-purple"><div class="kpi-icon">${icon('cpu', 18)}</div><div class="kpi-content"><div class="kpi-val">${escapeHtml(perf.prediction || 'N/A')}</div><div class="kpi-label">Predicted tier</div><div class="kpi-sub">${escapeHtml(perf.risk_level || 'Medium')} risk</div></div></div>
+      <div class="kpi-card kpi-orange"><div class="kpi-icon">${icon('zap', 18)}</div><div class="kpi-content"><div class="kpi-val">${qz.accuracy ?? 0}%</div><div class="kpi-label">Quiz accuracy</div><div class="kpi-sub">${qz.xp ?? 0} XP · Level ${qz.level ?? 1}</div></div></div>`;
+
+    // Prediction card
+    if (perf.model_used) {
+      document.getElementById('modelUsedBadge').textContent = `${perf.model_used.replace(/_/g, ' ')} (${perf.model_accuracy || 0}% test acc)`;
+    }
+    const riskColors = { Low: 'badge-green', Medium: 'badge-orange', High: 'badge-red' };
+    const classColors = { Excellent: 'var(--green)', Good: 'var(--blue)', Average: 'var(--yellow)', Poor: 'var(--red)' };
+    const topFactors = (perf.top_factors || []).slice(0, 5);
+
+    document.getElementById('perfBody').innerHTML = `
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px">
+        <div style="min-width:130px;padding:14px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);text-align:center">
+          <div style="font-size:26px;font-weight:600;color:${classColors[perf.prediction] || 'var(--accent2)'}">${escapeHtml(perf.prediction || 'N/A')}</div>
+          <div style="margin-top:6px"><span class="badge ${riskColors[perf.risk_level] || 'badge-orange'}">${escapeHtml(perf.risk_level || 'Medium')} Risk</span></div>
+        </div>
+        <div style="flex:1;min-width:220px">
+          ${Object.entries(perf.probabilities || {}).map(([cls, p]) => `
+            <div class="bar-row">
+              <span class="bar-label" style="width:90px">${escapeHtml(cls)}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${(p * 100).toFixed(0)}%;background:${classColors[cls] || 'var(--accent)'}"></div></div>
+              <span class="bar-val">${(p * 100).toFixed(1)}%</span>
+            </div>`).join('')}
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px">
+        <div class="tips-label">Influencing Factors (RF Importance &amp; Input Source)</div>
+        ${topFactors.map(f => `
+          <div class="detail-row">
+            <span class="detail-label">${escapeHtml(f.feature.replace(/_/g, ' '))} <span class="badge" style="margin-left:6px">${f.source === 'measured' ? 'Measured' : (f.source === 'self_reported' ? 'Self-reported' : 'Default')}</span></span>
+            <span class="detail-val mono">${escapeHtml(f.value)} · ${f.importance}% weight</span>
+          </div>`).join('')}
+      </div>
+
+      <div class="tips-section">
+        <div class="tips-label">Recommendations</div>
+        ${(perf.tips || []).map(t => `<div class="tip-item">• ${escapeHtml(t)}</div>`).join('')}
+        <div class="sub-text" style="margin-top:8px">${escapeHtml(perf.training_note || '')}</div>
+      </div>`;
+
+    // Weak subjects & recommendations
+    const weak = perf.weak_subjects || [];
+    const recList = (recs.recommendations || []).filter(r => r.priority !== 'Maintain').slice(0, 4);
+    const items = weak.length ? weak : recList;
+    document.getElementById('weakSubjectsBox').innerHTML = items.length
+      ? items.map(w => `
+        <div class="ann-item">
+          <div class="ann-content">
+            <div class="ann-title">${escapeHtml(w.subject)}</div>
+            <div class="ann-body">${(w.reasons || []).map(r => escapeHtml(r)).join(' · ')}</div>
+          </div>
+          <a href="/student/quiz?subject=${encodeURIComponent(w.subject)}" class="btn-xs">Practice</a>
+        </div>`).join('')
+      : '<div class="empty-state">No weak subjects flagged. Keep maintaining steady attendance and quiz practice.</div>';
+
+    // Exam stage progression
+    renderSvgTrendChart(
+      document.getElementById('stageTrendChart'),
+      (perf.stage_trend || []).map(st => ({ label: st.label, value: st.percentage })),
+      { max: 100, suffix: '%' }
+    );
+
+    // Today's timetable
+    const todayName = dayNames[new Date().getDay()];
+    const todaySched = tt[todayName] || {};
+    const ttEntries = Object.entries(todaySched).filter(([, s]) => s !== 'Free');
+    document.getElementById('todaySchedule').innerHTML = ttEntries.length
+      ? ttEntries.map(([slot, sub]) => `
+        <div class="detail-row">
+          <span class="mono text-muted">${escapeHtml(slot)}</span>
+          <span class="detail-val">${escapeHtml(sub)}</span>
+        </div>`).join('')
+      : '<div class="empty-state">No classes scheduled today.</div>';
+
+    // Marks summary
+    document.getElementById('marksSummary').innerHTML = Object.entries(marks).map(([sub, m]) => `
+      <div class="bar-row">
+        <span class="bar-label" title="${escapeHtml(sub)}">${escapeHtml(sub)}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${m.percentage}%;background:${m.percentage >= 75 ? 'var(--green)' : m.percentage >= 50 ? 'var(--yellow)' : 'var(--red)'}"></div></div>
+        <span class="bar-val">${m.percentage}% <span class="badge ${gradeBadgeClass(m.grade)}">${escapeHtml(m.grade)}</span></span>
+      </div>`).join('') || '<div class="empty-state">No marks recorded</div>';
+
+    // Attendance summary
+    document.getElementById('attendanceSummary').innerHTML = Object.entries(att).map(([sub, d]) => `
+      <div class="bar-row">
+        <span class="bar-label" title="${escapeHtml(sub)}">${escapeHtml(sub)}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${d.rate}%;background:${d.rate >= 75 ? 'var(--green)' : d.rate >= 60 ? 'var(--yellow)' : 'var(--red)'}"></div></div>
+        <span class="bar-val ${d.rate < 75 ? 'text-red' : 'text-green'}">${d.rate}%</span>
+      </div>`).join('') || '<div class="empty-state">No attendance records</div>';
+
+    // Notifications
+    document.getElementById('notifList').innerHTML = notifs.length
+      ? notifs.slice(0, 12).map(n => `
+        <div class="notif-item ${n.read ? 'read' : 'unread'} notif-type-${escapeHtml(n.type)}" onclick="markRead('${escapeHtml(n.id)}', this)">
+          <div>${escapeHtml(n.msg)}</div>
+          <div class="notif-date">${escapeHtml(n.date)}</div>
+        </div>`).join('')
+      : '<div class="empty-state">No notifications</div>';
+
+    // Announcements
+    document.getElementById('annList').innerHTML = (Array.isArray(anns) && anns.length)
+      ? anns.slice(0, 3).map(a => `
+        <div class="ann-item">
+          <div class="ann-priority ${escapeHtml(a.priority)}"></div>
+          <div class="ann-content">
+            <div class="ann-title">${escapeHtml(a.title)}</div>
+            <div class="ann-body">${escapeHtml(a.body)}</div>
+          </div>
+          <div class="ann-date">${escapeHtml(a.date)}</div>
+        </div>`).join('')
+      : '<div class="empty-state">No announcements</div>';
+  } catch (err) {
+    showToast('Failed to load dashboard', 'error');
+  }
+}
+
+async function openStudyProfile() {
+  const res = await fetch('/api/student/study-profile').then(r => r.json());
+  const p = res.profile || {};
+  document.getElementById('sp_study').value = p.study_hours_per_day ?? 3.5;
+  document.getElementById('sp_asgn').value = p.assignments_completed ?? 80;
+  document.getElementById('sp_sleep').value = p.sleep_hours ?? 7;
+  document.getElementById('sp_tutor').value = p.tutoring_sessions ?? 2;
+  document.getElementById('sp_stress').value = p.stress_level ?? 5;
+  document.getElementById('sp_motiv').value = p.motivation_score ?? 7;
+  document.getElementById('sp_extra').value = p.extracurricular_activities ?? 1;
+  document.getElementById('sp_job').value = String(p.part_time_job ?? 0);
+  openModal('habitsModal');
+}
+
+async function saveStudyProfile() {
+  const body = {
+    study_hours_per_day: document.getElementById('sp_study').value,
+    assignments_completed: document.getElementById('sp_asgn').value,
+    sleep_hours: document.getElementById('sp_sleep').value,
+    tutoring_sessions: document.getElementById('sp_tutor').value,
+    stress_level: document.getElementById('sp_stress').value,
+    motivation_score: document.getElementById('sp_motiv').value,
+    extracurricular_activities: document.getElementById('sp_extra').value,
+    part_time_job: document.getElementById('sp_job').value,
+  };
+  const res = await fetch('/api/student/study-profile', {
+    method: 'PUT', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  const d = await res.json();
+  if (d.success) {
+    closeModal('habitsModal');
+    showToast('Study habits saved and prediction updated');
+    loadDashboard();
+  } else {
+    showToast(d.error || 'Could not update study habits', 'error');
+  }
+}
+
+async function markRead(nid, el) {
+  await fetch(`/api/student/notifications/${encodeURIComponent(nid)}/read`, {method: 'PUT'});
+  el.classList.remove('unread');
+  el.classList.add('read');
+}
+
+loadDashboard();
+</script>
+{% endblock %}

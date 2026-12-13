@@ -1,0 +1,40 @@
+<!-- admin_layout.html -->
+<nav class="sidebar" id="sidebar" aria-label="Admin navigation">
+  <div class="sidebar-brand">
+    <div class="brand-mark" data-icon="graduation" data-size="18"></div>
+    <div class="sb-title">EduPredict <span>AI</span></div>
+    <button type="button" class="sb-close" onclick="toggleSidebar()" aria-label="Close navigation" data-icon="x" data-size="16"></button>
+  </div>
+  <div class="sidebar-user">
+    <div class="su-avatar">{{ user.name[:2].upper() if user else 'AD' }}</div>
+    <div class="su-info">
+      <div class="su-name">{{ user.name if user else 'Admin' }}</div>
+      <div class="su-role">Administrator</div>
+    </div>
+  </div>
+  <ul class="sidebar-nav">
+    <li class="nav-section">Overview</li>
+    <li><a href="/admin/dashboard" class="sn-link {% if request.path=='/admin/dashboard' %}active{% endif %}"><span class="nav-icon" data-icon="dashboard"></span>Dashboard</a></li>
+    <li><a href="/admin/students" class="sn-link {% if request.path=='/admin/students' %}active{% endif %}"><span class="nav-icon" data-icon="users"></span>Students</a></li>
+    <li><a href="/admin/faculty" class="sn-link {% if request.path=='/admin/faculty' %}active{% endif %}"><span class="nav-icon" data-icon="faculty"></span>Faculty</a></li>
+    <li class="nav-section">Academics</li>
+    <li><a href="/admin/attendance" class="sn-link {% if request.path=='/admin/attendance' %}active{% endif %}"><span class="nav-icon" data-icon="calendar"></span>Attendance</a></li>
+    <li><a href="/admin/marks" class="sn-link {% if request.path=='/admin/marks' %}active{% endif %}"><span class="nav-icon" data-icon="clipboard"></span>Marks &amp; Grades</a></li>
+    <li><a href="/admin/timetable" class="sn-link {% if request.path=='/admin/timetable' %}active{% endif %}"><span class="nav-icon" data-icon="clock"></span>Timetable</a></li>
+    <li class="nav-section">Analytics &amp; Finance</li>
+    <li><a href="/admin/reports" class="sn-link {% if request.path=='/admin/reports' %}active{% endif %}"><span class="nav-icon" data-icon="chart"></span>Reports</a></li>
+    <li><a href="/admin/fees" class="sn-link {% if request.path=='/admin/fees' %}active{% endif %}"><span class="nav-icon" data-icon="credit-card"></span>Fee Management</a></li>
+    <li class="nav-section">Intelligence &amp; System</li>
+    <li><a href="/admin/predict" class="sn-link {% if request.path=='/admin/predict' %}active{% endif %}"><span class="nav-icon" data-icon="cpu"></span>ML Predictions</a></li>
+    <li><a href="/admin/announcements" class="sn-link {% if request.path=='/admin/announcements' %}active{% endif %}"><span class="nav-icon" data-icon="megaphone"></span>Announcements</a></li>
+    <li class="nav-section">Account</li>
+    <li>
+      <form method="POST" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="sn-link logout">
+          <span class="nav-icon" data-icon="logout"></span>Sign out
+        </button>
+      </form>
+    </li>
+  </ul>
+</nav>

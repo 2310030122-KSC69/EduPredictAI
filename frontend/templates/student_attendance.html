@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}My Attendance – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "student_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>My Attendance</h1><span class="header-sub">Subject-wise attendance tracking and 75% threshold alerts</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="kpi-grid" id="attKpis"></div>
+
+      <div class="grid-analytics">
+        <div class="card">
+          <div class="card-header"><h3>Subject Attendance Rates</h3></div>
+          <div class="card-body" id="attBarChart"></div>
+        </div>
+        <div class="card card-warning" id="lowCard">
+          <div class="card-header"><h3>75% Recovery Calculator</h3></div>
+          <div class="card-body" id="lowList"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Detailed Subject Breakdown</h3></div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Subject</th><th>Total Classes</th><th>Attended</th><th>Missed</th><th>Percentage</th><th>Status</th></tr></thead>
+              <tbody id="attBody"><tr><td colspan="6" class="loading-row">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadAtt() {
+  const att = await fetch('/api/student/attendance').then(r => r.json());
+  const entries = Object.entries(att || {});
+  const rates = entries.map(([, d]) => d.rate);
+  const overall = rates.length ? (rates.reduce((a, b) => a + b, 0) / rates.length).toFixed(1) : 0;
+  const safe = entries.filter(([, d]) => d.rate >= 75).length;
+  const low = entries.filter(([, d]) => d.rate < 75).length;
+
+  document.getElementById('attKpis').innerHTML = `
+    <div class="kpi-card kpi-blue"><div class="kpi-icon">${icon('chart', 18)}</div><div class="kpi-content"><div class="kpi-val">${overall}%</div><div class="kpi-label">Overall attendance</div></div></div>
+    <div class="kpi-card kpi-green"><div class="kpi-icon">${icon('check', 18)}</div><div class="kpi-content"><div class="kpi-val">${safe}</div><div class="kpi-label">Safe subjects (&ge; 75%)</div></div></div>
+    <div class="kpi-card kpi-red"><div class="kpi-icon">${icon('alert', 18)}</div><div class="kpi-content"><div class="kpi-val">${low}</div><div class="kpi-label">Below 75%</div></div></div>
+    <div class="kpi-card kpi-purple"><div class="kpi-icon">${icon('book', 18)}</div><div class="kpi-content"><div class="kpi-val">${entries.length}</div><div class="kpi-label">Total subjects</div></div></div>`;
+
+  renderSvgBarChart(document.getElementById('attBarChart'), entries.map(([sub, d]) => ({
+    label: sub,
+    value: d.rate,
+    color: d.rate >= 75 ? 'var(--green)' : 'var(--red)',
+  })), { max: 100, suffix: '%' });
+
+  document.getElementById('attBody').innerHTML = entries.map(([sub, d]) => `
+    <tr>
+      <td><strong>${escapeHtml(sub)}</strong></td>
+      <td class="mono">${d.total}</td>
+      <td class="mono text-green">${d.present}</td>
+      <td class="mono text-red">${d.total - d.present}</td>
+      <td>
+        <div class="mini-bar-wrap">
+          <div class="mini-bar"><div class="mini-fill ${d.rate >= 75 ? 'green' : 'red'}" style="width:${Math.min(d.rate, 100)}%"></div></div>
+          <span class="mono">${d.rate}%</span>
+        </div>
+      </td>
+      <td><span class="badge ${d.rate >= 75 ? 'badge-green' : 'badge-red'}">${escapeHtml(d.status)}</span></td>
+    </tr>`).join('') || '<tr><td colspan="6" class="loading-row">No attendance data</td></tr>';
+
+  const lowSubs = entries.filter(([, d]) => d.rate < 75);
+  document.getElementById('lowList').innerHTML = lowSubs.length
+    ? lowSubs.map(([sub, d]) => {
+      const needed = Math.max(1, Math.ceil((0.75 * d.total - d.present) / 0.25));
+      return `<div class="alert-row">
+        <span class="alert-name">${escapeHtml(sub)}</span>
+        <span class="badge badge-red">${d.rate}%</span>
+        <span class="alert-note">Attend next ${needed} consecutive class(es) to reach 75%</span>
+      </div>`;
+    }).join('')
+    : '<div class="empty-state">All subjects meet the 75% attendance requirement.</div>';
+}
+loadAtt();
+</script>
+{% endblock %}

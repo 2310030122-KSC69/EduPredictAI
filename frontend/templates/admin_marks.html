@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% block title %}Marks &amp; Grades – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Marks &amp; Grades</h1><span class="header-sub">Manage InSem, EndSem, and Lab assessment components</span></div>
+      <div class="header-right">
+        <button type="button" class="btn-secondary btn-sm" onclick="exportCSV()">Export CSV</button>
+      </div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="marks-legend">
+        <div class="legend-item legend-insem1">InSem 1 <span class="mono">/25</span></div>
+        <div class="legend-item legend-insem-lab">InSem Lab <span class="mono">/25</span></div>
+        <div class="legend-item legend-insem2">InSem 2 <span class="mono">/25</span></div>
+        <div class="legend-item legend-endsem">End Sem <span class="mono">/50</span></div>
+        <div class="legend-item legend-endlab">End Lab <span class="mono">/25</span></div>
+        <div class="legend-item">Total <span class="mono">/150</span></div>
+      </div>
+
+      <div class="toolbar">
+        <input class="search-input" id="searchInput" placeholder="Search student or subject" oninput="renderMarks()"/>
+        <select class="filter-select" id="filterSubject" onchange="renderMarks()"><option value="">All Subjects</option></select>
+        <select class="filter-select" id="filterGrade" onchange="renderMarks()">
+          <option value="">All Grades</option>
+          <option>O</option><option>A+</option><option>A</option><option>B+</option><option>B</option><option>C</option><option>F</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Student</th><th>Subject</th>
+                  <th>InSem 1</th><th>InSem Lab</th><th>InSem 2</th>
+                  <th>End Sem</th><th>End Lab</th>
+                  <th>Total /150</th><th>%</th><th>Grade</th><th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="marksBody"><tr><td colspan="11" class="loading-row">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Grade Distribution</h3></div>
+        <div class="card-body" id="gradeDist"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Marks Modal -->
+<div class="modal-overlay" id="marksModal">
+  <div class="modal modal-lg">
+    <div class="modal-header"><h3>Update Marks</h3><button type="button" onclick="closeModal('marksModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="modal-info" id="marksInfo"></div>
+      <input type="hidden" id="m_sid"/><input type="hidden" id="m_sub"/>
+      <div class="marks-component-grid">
+        <div class="marks-component"><div class="mc-label">InSem 1</div><input id="m_insem1" type="number" min="0" max="25" class="mc-input"/><div class="mc-max">Max 25</div></div>
+        <div class="marks-component"><div class="mc-label">InSem Lab</div><input id="m_insem_lab" type="number" min="0" max="25" class="mc-input"/><div class="mc-max">Max 25</div></div>
+        <div class="marks-component"><div class="mc-label">InSem 2</div><input id="m_insem2" type="number" min="0" max="25" class="mc-input"/><div class="mc-max">Max 25</div></div>
+        <div class="marks-component"><div class="mc-label">End Sem</div><input id="m_end_sem" type="number" min="0" max="50" class="mc-input"/><div class="mc-max">Max 50</div></div>
+        <div class="marks-component"><div class="mc-label">End Lab</div><input id="m_end_lab" type="number" min="0" max="25" class="mc-input"/><div class="mc-max">Max 25</div></div>
+      </div>
+      <div class="marks-preview" id="marksPreview"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('marksModal')">Cancel</button>
+      <button type="button" class="btn-primary" onclick="saveMarks()">Save Marks</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let marksData = {};
+
+async function loadMarks() {
+  marksData = await fetch('/api/admin/marks').then(r => r.json());
+  populateSubjectFilter();
+  renderMarks();
+  renderGradeDist();
+}
+
+function populateSubjectFilter() {
+  const subs = new Set();
+  Object.values(marksData).forEach(d => Object.keys(d.subjects || {}).forEach(s => subs.add(s)));
+  const sel = document.getElementById('filterSubject');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">All Subjects</option>' + [...subs].sort().map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  sel.value = prev;
+}
+
+function renderMarks() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  const subF = document.getElementById('filterSubject').value;
+  const grdF = document.getElementById('filterGrade').value;
+  const rows = [];
+  Object.entries(marksData).forEach(([sid, d]) => {
+    if (q && !d.name.toLowerCase().includes(q) && !d.roll_no.toLowerCase().includes(q) &&
+        !Object.keys(d.subjects || {}).some(s => s.toLowerCase().includes(q))) return;
+    const filteredSubs = Object.entries(d.subjects || {}).filter(([sub, m]) => {
+      if (subF && sub !== subF) return false;
+      if (grdF && m.grade !== grdF) return false;
+      return true;
+    });
+    filteredSubs.forEach(([sub, m], i) => {
+      rows.push(`<tr>
+        ${i === 0 ? `<td rowspan="${filteredSubs.length}"><div class="student-cell"><div class="avatar">${escapeHtml(d.avatar || d.name.slice(0, 2).toUpperCase())}</div><div><strong>${escapeHtml(d.name)}</strong><div class="sub-text">${escapeHtml(d.roll_no)}</div></div></div></td>` : ''}
+        <td><strong>${escapeHtml(sub)}</strong></td>
+        <td class="mono">${m.insem1}</td>
+        <td class="mono">${m.insem_lab}</td>
+        <td class="mono">${m.insem2}</td>
+        <td class="mono">${m.end_sem}</td>
+        <td class="mono">${m.end_lab}</td>
+        <td class="mono"><strong>${m.total}</strong></td>
+        <td class="mono">${m.percentage}%</td>
+        <td><span class="badge ${gradeBadgeClass(m.grade)}">${escapeHtml(m.grade)}</span></td>
+        <td><button type="button" class="btn-xs" data-sid="${escapeHtml(sid)}" data-sub="${escapeHtml(sub)}" onclick="openEdit(this.dataset.sid, this.dataset.sub)">Edit</button></td>
+      </tr>`);
+    });
+  });
+  document.getElementById('marksBody').innerHTML = rows.join('') || '<tr><td colspan="11" class="loading-row">No records found</td></tr>';
+}
+
+function renderGradeDist() {
+  const dist = { O: 0, 'A+': 0, A: 0, 'B+': 0, B: 0, C: 0, F: 0 };
+  Object.values(marksData).forEach(d => {
+    Object.values(d.subjects || {}).forEach(m => { dist[m.grade] = (dist[m.grade] || 0) + 1; });
+  });
+  const colors = { O: 'var(--green)', 'A+': 'var(--teal)', A: 'var(--blue)', 'B+': 'var(--accent2)', B: 'var(--yellow)', C: 'var(--orange)', F: 'var(--red)' };
+  renderSvgBarChart(document.getElementById('gradeDist'), Object.entries(dist).map(([g, c]) => ({
+    label: g, value: c, color: colors[g]
+  })));
+}
+
+function openEdit(sid, sub) {
+  const d = marksData[sid];
+  const m = d?.subjects?.[sub];
+  if (!m) return;
+  document.getElementById('m_sid').value = sid;
+  document.getElementById('m_sub').value = sub;
+  document.getElementById('m_insem1').value = m.insem1;
+  document.getElementById('m_insem_lab').value = m.insem_lab;
+  document.getElementById('m_insem2').value = m.insem2;
+  document.getElementById('m_end_sem').value = m.end_sem;
+  document.getElementById('m_end_lab').value = m.end_lab;
+  document.getElementById('marksInfo').innerHTML = `<strong>${escapeHtml(d.name)}</strong> · ${escapeHtml(sub)}`;
+  updatePreview();
+  openModal('marksModal');
+}
+
+function getGrade(pct) {
+  if (pct >= 90) return 'O'; if (pct >= 80) return 'A+'; if (pct >= 70) return 'A';
+  if (pct >= 60) return 'B+'; if (pct >= 50) return 'B'; if (pct >= 40) return 'C'; return 'F';
+}
+
+function updatePreview() {
+  const i1 = +document.getElementById('m_insem1').value || 0;
+  const il = +document.getElementById('m_insem_lab').value || 0;
+  const i2 = +document.getElementById('m_insem2').value || 0;
+  const es = +document.getElementById('m_end_sem').value || 0;
+  const el = +document.getElementById('m_end_lab').value || 0;
+  const total = i1 + il + i2 + es + el;
+  const pct = ((total / 150) * 100).toFixed(1);
+  const grade = getGrade(pct);
+  document.getElementById('marksPreview').innerHTML = `
+    <div><div class="mp-val">${total}/150</div><div class="mp-lbl">Total marks</div></div>
+    <div><div class="mp-val">${pct}%</div><div class="mp-lbl">Percentage</div></div>
+    <div><span class="badge ${gradeBadgeClass(grade)}" style="font-size:15px;padding:4px 12px">${grade}</span><div class="mp-lbl" style="margin-top:4px">Grade</div></div>
+    <div class="sub-text" style="margin-left:auto">Internal: ${i1 + il + i2}/75 · End Exam: ${es + el}/75</div>`;
+}
+
+async function saveMarks() {
+  const sid = document.getElementById('m_sid').value;
+  const body = {
+    subject: document.getElementById('m_sub').value,
+    insem1: document.getElementById('m_insem1').value,
+    insem_lab: document.getElementById('m_insem_lab').value,
+    insem2: document.getElementById('m_insem2').value,
+    end_sem: document.getElementById('m_end_sem').value,
+    end_lab: document.getElementById('m_end_lab').value,
+  };
+  const res = await fetch(`/api/admin/marks/${encodeURIComponent(sid)}`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const d = await res.json();
+  if (d.success) {
+    closeModal('marksModal');
+    loadMarks();
+    showToast('Marks updated');
+  } else {
+    showToast(d.error || 'Error saving marks', 'error');
+  }
+}
+
+function exportCSV() {
+  const rows = [['Student', 'Roll No', 'Subject', 'InSem1', 'InSemLab', 'InSem2', 'EndSem', 'EndLab', 'Total', '%', 'Grade']];
+  Object.values(marksData).forEach(d => {
+    Object.entries(d.subjects || {}).forEach(([sub, m]) => {
+      rows.push([d.name, d.roll_no, sub, m.insem1, m.insem_lab, m.insem2, m.end_sem, m.end_lab, m.total, m.percentage + '%', m.grade]);
+    });
+  });
+  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
+  a.download = 'marks_export.csv';
+  a.click();
+}
+
+window.addEventListener('load', () => {
+  ['m_insem1', 'm_insem_lab', 'm_insem2', 'm_end_sem', 'm_end_lab'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', updatePreview);
+  });
+  loadMarks();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Mark Attendance – EduPredict AI{% endblock %}
+{% block body_class %}app-page faculty-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "faculty_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Mark Attendance</h1><span class="header-sub">Bulk attendance entry for assigned subjects</span></div>
+      <div class="header-right">
+        <input type="date" id="attDate" class="filter-select"/>
+      </div>
+    </header>
+
+    <div class="page-body page-enter">
+      <div class="card">
+        <div class="card-header"><h3>Select Subject</h3></div>
+        <div class="card-body">
+          <div class="tab-bar" style="border:0;padding:0" id="subjectBar">
+            <div class="loading-state">Loading subjects…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="bulkPanel" style="display:none">
+        <div class="card-header">
+          <h3>Roster · <span id="selectedSub" style="color:var(--accent2)"></span></h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-secondary btn-sm" onclick="markAll('present')">All Present</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="markAll('absent')">All Absent</button>
+            <button type="button" class="btn-primary btn-sm" onclick="submitBulk()">Save Attendance</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="bulk-att-grid" id="bulkGrid"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Attendance Overview</h3>
+          <select id="subFilter" class="filter-select" onchange="renderTable()">
+            <option value="">All Assigned Subjects</option>
+          </select>
+        </div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Student</th><th>Roll No</th><th>Subject</th><th>Present</th><th>Total</th><th>Rate</th><th>Status</th></tr></thead>
+              <tbody id="attBody"><tr><td colspan="7" class="loading-row">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('attDate').value = new Date().toISOString().split('T')[0];
+
+let allAtt = {}, mySubjects = [], selectedSubject = '', bulkStatus = {};
+
+async function init() {
+  const [attRes, profileRes] = await Promise.all([
+    fetch('/api/faculty/attendance').then(r => r.json()),
+    fetch('/api/faculty/profile').then(r => r.json()),
+  ]);
+  allAtt = attRes;
+  mySubjects = profileRes.subjects || [];
+
+  const bar = document.getElementById('subjectBar');
+  bar.innerHTML = mySubjects.length
+    ? mySubjects.map(s => `<button type="button" class="sub-chip ${selectedSubject === s ? 'active' : ''}" data-sub="${escapeHtml(s)}" onclick="selectSubject(this.dataset.sub)">${escapeHtml(s)}</button>`).join('')
+    : '<div class="empty-state">No subjects assigned to your profile.</div>';
+
+  const sf = document.getElementById('subFilter');
+  const prev = sf.value;
+  sf.innerHTML = '<option value="">All Assigned Subjects</option>' + mySubjects.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  sf.value = prev;
+
+  renderTable();
+}
+
+function selectSubject(sub) {
+  selectedSubject = sub;
+  document.querySelectorAll('.sub-chip').forEach(c => c.classList.toggle('active', c.dataset.sub === sub));
+  document.getElementById('selectedSub').textContent = sub;
+  document.getElementById('bulkPanel').style.display = '';
+
+  bulkStatus = {};
+  const grid = document.getElementById('bulkGrid');
+  const students = Object.entries(allAtt).filter(([, s]) => s.subjects && s.subjects[sub]);
+  if (!students.length) {
+    grid.innerHTML = '<div class="empty-state">No students enrolled in this subject.</div>';
+    return;
+  }
+
+  grid.innerHTML = students.map(([sid, s]) => {
+    bulkStatus[sid] = 'present';
+    return `<div class="bat-row" id="batrow_${escapeHtml(sid)}">
+      <div class="avatar">${escapeHtml(s.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase())}</div>
+      <div style="flex:1;min-width:0"><div class="bat-name">${escapeHtml(s.name)}</div><div class="bat-roll">${escapeHtml(s.roll_no)}</div></div>
+      <div class="bat-toggle">
+        <button type="button" class="bat-btn present" id="btn_p_${escapeHtml(sid)}" onclick="setStatus('${escapeHtml(sid)}','present')">Present</button>
+        <button type="button" class="bat-btn" id="btn_a_${escapeHtml(sid)}" onclick="setStatus('${escapeHtml(sid)}','absent')">Absent</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function setStatus(sid, status) {
+  bulkStatus[sid] = status;
+  const pb = document.getElementById(`btn_p_${sid}`);
+  const ab = document.getElementById(`btn_a_${sid}`);
+  if (pb) pb.className = 'bat-btn' + (status === 'present' ? ' present' : '');
+  if (ab) ab.className = 'bat-btn' + (status === 'absent' ? ' absent' : '');
+}
+
+function markAll(status) {
+  Object.keys(bulkStatus).forEach(sid => setStatus(sid, status));
+}
+
+async function submitBulk() {
+  if (!selectedSubject || !Object.keys(bulkStatus).length) return;
+  const date = document.getElementById('attDate').value;
+  const res = await fetch('/api/faculty/attendance/bulk', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({subject: selectedSubject, date, records: bulkStatus})
+  });
+  const d = await res.json();
+  if (d.success) {
+    showToast(`Saved attendance for ${d.updated} student(s)`);
+    await init();
+    selectSubject(selectedSubject);
+  } else {
+    showToast(d.error || 'Error saving attendance', 'error');
+  }
+}
+
+function renderTable() {
+  const filterSub = document.getElementById('subFilter').value;
+  const rows = [];
+  for (const [, s] of Object.entries(allAtt)) {
+    for (const [sub, d] of Object.entries(s.subjects || {})) {
+      if (filterSub && sub !== filterSub) continue;
+      const rate = d.total > 0 ? Math.round(d.present / d.total * 100) : 0;
+      rows.push({ name: s.name, roll: s.roll_no, avatar: s.avatar, sub, present: d.present, total: d.total, rate });
+    }
+  }
+  const tbody = document.getElementById('attBody');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No attendance records</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r => `<tr>
+    <td><div class="student-cell"><div class="avatar">${escapeHtml(r.avatar || r.name.slice(0, 2).toUpperCase())}</div><span>${escapeHtml(r.name)}</span></div></td>
+    <td><code>${escapeHtml(r.roll)}</code></td>
+    <td>${escapeHtml(r.sub)}</td>
+    <td class="mono">${r.present}</td>
+    <td class="mono">${r.total}</td>
+    <td>
+      <div class="mini-bar-wrap">
+        <div class="mini-bar"><div class="mini-fill ${r.rate >= 75 ? 'green' : 'red'}" style="width:${r.rate}%"></div></div>
+        <span class="mono ${r.rate >= 75 ? 'text-green' : 'text-red'}">${r.rate}%</span>
+      </div>
+    </td>
+    <td><span class="badge ${r.rate >= 75 ? 'badge-green' : 'badge-red'}">${r.rate >= 75 ? 'Safe' : 'Low'}</span></td>
+  </tr>`).join('');
+}
+
+init();
+</script>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}My Timetable – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "student_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>My Timetable</h1><span class="header-sub">Your weekly class schedule</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="card" id="todayCard">
+        <div class="card-header"><h3>Today's Classes</h3><span class="badge badge-blue" id="todayLabel"></span></div>
+        <div class="card-body" id="todayClasses"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Weekly Schedule</h3></div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table timetable-grid" id="ttTable">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const slotPalette = [
+  'background:var(--blue-soft);color:var(--blue);border-color:rgba(82,148,242,.25)',
+  'background:var(--teal-soft);color:var(--teal);border-color:rgba(44,181,160,.25)',
+  'background:var(--accent-soft);color:var(--accent2);border-color:rgba(109,143,248,.25)',
+  'background:var(--yellow-soft);color:var(--yellow);border-color:rgba(229,169,59,.25)',
+  'background:var(--orange-soft);color:var(--orange);border-color:rgba(232,131,66,.25)',
+  'background:var(--green-soft);color:var(--green);border-color:rgba(52,199,133,.25)',
+];
+let subjectColorMap = {}, colorIdx = 0;
+const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+async function loadTimetable() {
+  const tt = await fetch('/api/student/timetable').then(r => r.json());
+  const days = Object.keys(tt || {});
+  const slots = days.length ? Object.keys(tt[days[0]] || {}) : [];
+  const todayName = dayNames[new Date().getDay()];
+  document.getElementById('todayLabel').textContent = todayName;
+
+  days.forEach(d => Object.values(tt[d] || {}).forEach(sub => {
+    if (sub !== 'Free' && sub !== 'Lunch Break' && !(sub in subjectColorMap)) {
+      subjectColorMap[sub] = colorIdx++ % slotPalette.length;
+    }
+  }));
+
+  const todaySched = tt[todayName] || {};
+  const todayEntries = Object.entries(todaySched).filter(([, s]) => s !== 'Free');
+  document.getElementById('todayClasses').innerHTML = todayEntries.length
+    ? todayEntries.map(([slot, sub]) => {
+      const style = sub === 'Lunch Break' ? '' : slotPalette[subjectColorMap[sub] ?? 0];
+      return `<div class="detail-row">
+        <span class="mono text-muted">${escapeHtml(slot)}</span>
+        <span class="tt-slot" style="${style}">${escapeHtml(sub)}</span>
+      </div>`;
+    }).join('')
+    : '<div class="empty-state">No classes scheduled today.</div>';
+
+  if (!days.length) {
+    document.querySelector('#ttTable tbody').innerHTML = '<tr><td class="empty-state">No weekly timetable assigned yet.</td></tr>';
+    return;
+  }
+
+  document.querySelector('#ttTable thead').innerHTML =
+    `<tr><th>Time</th>${days.map(d => `<th class="${d === todayName ? 'tt-today' : ''}">${escapeHtml(d)}</th>`).join('')}</tr>`;
+  document.querySelector('#ttTable tbody').innerHTML = slots.map(slot => `
+    <tr>
+      <td><strong class="mono">${escapeHtml(slot)}</strong></td>
+      ${days.map(d => {
+        const sub = tt[d]?.[slot] || 'Free';
+        const tdCls = d === todayName ? 'tt-today' : '';
+        if (sub === 'Free' || sub === 'Lunch Break') {
+          return `<td class="${tdCls}"><span class="tt-free">${escapeHtml(sub)}</span></td>`;
+        }
+        const style = slotPalette[subjectColorMap[sub] ?? 0];
+        return `<td class="${tdCls}"><span class="tt-slot" style="${style}">${escapeHtml(sub)}</span></td>`;
+      }).join('')}
+    </tr>`).join('');
+}
+
+loadTimetable();
+</script>
+{% endblock %}

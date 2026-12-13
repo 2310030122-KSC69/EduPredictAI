@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Fee Status – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "student_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Fee Status</h1><span class="header-sub">Fee balances and payment receipts</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="kpi-grid" id="feeKpis"></div>
+      <div class="card" id="feeStatusCard"></div>
+      <div class="card">
+        <div class="card-header"><h3>Transaction History</h3></div>
+        <div class="card-body" id="txnList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadFees() {
+  const fees = await fetch('/api/student/fees').then(r => r.json());
+  const pct = fees.total_due > 0 ? Math.min(100, Math.round(fees.paid / fees.total_due * 100)) : 0;
+  const statusColor = { Paid: 'badge-green', Partial: 'badge-orange', Unpaid: 'badge-red' }[fees.status] || 'badge-orange';
+
+  document.getElementById('feeKpis').innerHTML = `
+    <div class="kpi-card kpi-blue"><div class="kpi-icon">${icon('credit-card', 18)}</div><div class="kpi-content"><div class="kpi-val">${formatCurrency(fees.total_due)}</div><div class="kpi-label">Total fee</div></div></div>
+    <div class="kpi-card kpi-green"><div class="kpi-icon">${icon('check', 18)}</div><div class="kpi-content"><div class="kpi-val">${formatCurrency(fees.paid)}</div><div class="kpi-label">Amount paid</div></div></div>
+    <div class="kpi-card kpi-${fees.balance > 0 ? 'red' : 'green'}"><div class="kpi-icon">${icon('clock', 18)}</div><div class="kpi-content"><div class="kpi-val">${formatCurrency(fees.balance)}</div><div class="kpi-label">Balance due</div></div></div>
+    <div class="kpi-card kpi-purple"><div class="kpi-icon">${icon('chart', 18)}</div><div class="kpi-content"><div class="kpi-val">${pct}%</div><div class="kpi-label">Paid</div></div></div>`;
+
+  document.getElementById('feeStatusCard').innerHTML = `
+    <div class="card-header"><h3>Payment Progress</h3><span class="badge ${statusColor}">${escapeHtml(fees.status)}</span></div>
+    <div class="card-body">
+      <div class="fee-progress-bar">
+        <div class="fee-progress-fill" style="width:${pct}%;background:${fees.status === 'Paid' ? 'var(--green)' : fees.status === 'Partial' ? 'var(--yellow)' : 'var(--red)'}"></div>
+      </div>
+      <div class="fee-progress-labels">
+        <span>₹0</span><span class="text-green">Paid: ${formatCurrency(fees.paid)}</span><span>${formatCurrency(fees.total_due)}</span>
+      </div>
+      ${fees.balance > 0
+        ? `<div class="fee-notice">Balance due: ${formatCurrency(fees.balance)}. Contact administration to record payment.</div>`
+        : '<div class="fee-notice fee-notice-ok">All tuition fees are settled.</div>'}
+    </div>`;
+
+  const txns = fees.transactions || [];
+  document.getElementById('txnList').innerHTML = txns.length
+    ? `<div class="table-wrap"><table class="data-table">
+        <thead><tr><th>Receipt No.</th><th>Amount</th><th>Date</th><th>Mode</th><th>Status</th></tr></thead>
+        <tbody>${txns.map(t => `
+          <tr>
+            <td><code>${escapeHtml(t.receipt)}</code></td>
+            <td class="mono text-green">${formatCurrency(t.amount)}</td>
+            <td class="mono">${escapeHtml(t.date)}</td>
+            <td>${escapeHtml(t.mode)}</td>
+            <td><span class="badge badge-green">${escapeHtml(t.status)}</span></td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>`
+    : '<div class="empty-state">No transactions recorded yet.</div>';
+}
+
+loadFees();
+</script>
+{% endblock %}

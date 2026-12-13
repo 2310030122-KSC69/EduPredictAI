@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Timetable – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Timetable Manager</h1><span class="header-sub">View and update student weekly schedules</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="toolbar">
+        <select class="filter-select" id="ttStudent" onchange="loadTimetable()" style="min-width:260px">
+          <option value="">Select a student…</option>
+        </select>
+        <button type="button" class="btn-primary btn-sm" id="saveTtBtn" onclick="saveTimetable()" style="display:none">Save Timetable</button>
+      </div>
+
+      <div id="ttView" style="display:none">
+        <div class="card">
+          <div class="card-header">
+            <h3 id="ttTitle">Timetable</h3>
+            <span class="sub-text">Click any class slot to reassign it</span>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="data-table timetable-grid" id="ttTable">
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="ttEmpty" class="card">
+        <div class="card-body empty-state">Select a student above to view or edit their weekly timetable.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const slotPalette = [
+  'background:var(--blue-soft);color:var(--blue);border-color:rgba(82,148,242,.25)',
+  'background:var(--teal-soft);color:var(--teal);border-color:rgba(44,181,160,.25)',
+  'background:var(--accent-soft);color:var(--accent2);border-color:rgba(109,143,248,.25)',
+  'background:var(--yellow-soft);color:var(--yellow);border-color:rgba(229,169,59,.25)',
+  'background:var(--orange-soft);color:var(--orange);border-color:rgba(232,131,66,.25)',
+  'background:var(--green-soft);color:var(--green);border-color:rgba(52,199,133,.25)',
+];
+let subjectColorMap = {};
+let studentsList = [];
+let currentTT = {};
+let currentSid = '';
+let coursesMap = {};
+
+async function init() {
+  const [students, courses] = await Promise.all([
+    fetch('/api/admin/students').then(r => r.json()),
+    fetch('/api/admin/courses').then(r => r.json()),
+  ]);
+  studentsList = Array.isArray(students) ? students : [];
+  coursesMap = courses.courses || {};
+  const sel = document.getElementById('ttStudent');
+  studentsList.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = `${s.name} (${s.roll_no}) · ${s.course}`;
+    sel.appendChild(opt);
+  });
+}
+
+async function loadTimetable() {
+  currentSid = document.getElementById('ttStudent').value;
+  if (!currentSid) {
+    document.getElementById('ttView').style.display = 'none';
+    document.getElementById('saveTtBtn').style.display = 'none';
+    document.getElementById('ttEmpty').style.display = '';
+    return;
+  }
+  currentTT = await fetch(`/api/admin/timetable/${encodeURIComponent(currentSid)}`).then(r => r.json());
+  const student = studentsList.find(s => s.id === currentSid);
+  document.getElementById('ttTitle').textContent = `${student ? student.name : currentSid} · Timetable`;
+  renderTT(currentTT, student);
+  document.getElementById('ttView').style.display = '';
+  document.getElementById('saveTtBtn').style.display = 'inline-flex';
+  document.getElementById('ttEmpty').style.display = 'none';
+}
+
+function renderTT(tt, student) {
+  const days = Object.keys(tt);
+  const slots = days.length ? Object.keys(tt[days[0]]) : [];
+  let colorIdx = 0;
+  days.forEach(d => Object.values(tt[d]).forEach(sub => {
+    if (sub !== 'Free' && sub !== 'Lunch Break' && !(sub in subjectColorMap)) {
+      subjectColorMap[sub] = colorIdx++ % slotPalette.length;
+    }
+  }));
+
+  const subs = coursesMap[student?.course] || [];
+  const options = ['Free', 'Lunch Break', ...subs];
+
+  document.querySelector('#ttTable thead').innerHTML = `<tr><th>Time</th>${days.map(d => `<th>${escapeHtml(d)}</th>`).join('')}</tr>`;
+  document.querySelector('#ttTable tbody').innerHTML = slots.map(slot => `
+    <tr>
+      <td><strong class="mono">${escapeHtml(slot)}</strong></td>
+      ${days.map(d => {
+        const sub = tt[d]?.[slot] || 'Free';
+        const style = (sub === 'Free' || sub === 'Lunch Break') ? '' : slotPalette[subjectColorMap[sub] ?? 0];
+        return `<td>
+          <select class="filter-select" style="min-height:30px;padding:3px 8px;font-size:12px;${style}" data-day="${escapeHtml(d)}" data-slot="${escapeHtml(slot)}" onchange="updateSlot(this)">
+            ${[...new Set([...options, sub])].map(o => `<option value="${escapeHtml(o)}" ${o === sub ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}
+          </select>
+        </td>`;
+      }).join('')}
+    </tr>`).join('');
+}
+
+function updateSlot(el) {
+  const day = el.dataset.day;
+  const slot = el.dataset.slot;
+  if (!currentTT[day]) currentTT[day] = {};
+  currentTT[day][slot] = el.value;
+}
+
+async function saveTimetable() {
+  if (!currentSid) return;
+  const res = await fetch(`/api/admin/timetable/${encodeURIComponent(currentSid)}`, {
+    method: 'PUT', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(currentTT)
+  });
+  const d = await res.json();
+  if (d.success) showToast('Timetable saved');
+  else showToast(d.error || 'Failed to save timetable', 'error');
+}
+
+init();
+</script>
+{% endblock %}

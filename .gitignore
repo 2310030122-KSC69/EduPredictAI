@@ -1,0 +1,73 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+*.sqlite3
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv/
+.venv311/
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+app.log
+
+# IDE and editors
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Node.js (if frontend tools are used)
+node_modules/
+
+# Build and temporary files
+dist/
+build/
+*.tmp
+*.bak
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Test coverage
+.coverage
+htmlcov/
+
+# Generated Graphify output
+graphify-out/
+# Local security checkpoints and backups
+*.pre-*
+*.security-passed
+# Local security backups
+*.pre-*
+*.security-passed
+
+# Local database (generated automatically)
+data/db.json
+
+data/*.json
+
+# Private academic presentation
+student_performance_system-PR.docx
+
+# Local security backup files
+*-security-passed
+
+# Local database and backups
+data/*.json*

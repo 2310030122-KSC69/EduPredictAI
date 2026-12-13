@@ -1,0 +1,38 @@
+<!-- student_layout.html -->
+<nav class="sidebar" id="sidebar" aria-label="Student navigation">
+  <div class="sidebar-brand">
+    <div class="brand-mark" data-icon="graduation" data-size="18"></div>
+    <div class="sb-title">EduPredict <span>AI</span></div>
+    <button type="button" class="sb-close" onclick="toggleSidebar()" aria-label="Close navigation" data-icon="x" data-size="16"></button>
+  </div>
+  <div class="sidebar-user">
+    <div class="su-avatar role-student">{{ user.name[:2].upper() if user else 'ST' }}</div>
+    <div class="su-info">
+      <div class="su-name">{{ user.name if user else 'Student' }}</div>
+      <div class="su-role">Student Portal</div>
+    </div>
+  </div>
+  <ul class="sidebar-nav">
+    <li class="nav-section">My Space</li>
+    <li><a href="/student/dashboard" class="sn-link {% if request.path=='/student/dashboard' %}active{% endif %}"><span class="nav-icon" data-icon="dashboard"></span>Dashboard</a></li>
+    <li><a href="/student/profile" class="sn-link {% if request.path=='/student/profile' %}active{% endif %}"><span class="nav-icon" data-icon="user"></span>My Profile</a></li>
+    <li class="nav-section">Academics</li>
+    <li><a href="/student/attendance" class="sn-link {% if request.path=='/student/attendance' %}active{% endif %}"><span class="nav-icon" data-icon="calendar"></span>Attendance</a></li>
+    <li><a href="/student/marks" class="sn-link {% if request.path=='/student/marks' %}active{% endif %}"><span class="nav-icon" data-icon="clipboard"></span>Marks &amp; Grades</a></li>
+    <li><a href="/student/timetable" class="sn-link {% if request.path=='/student/timetable' %}active{% endif %}"><span class="nav-icon" data-icon="clock"></span>Timetable</a></li>
+    <li><a href="/student/materials" class="sn-link {% if request.path=='/student/materials' %}active{% endif %}"><span class="nav-icon" data-icon="book"></span>Study Materials</a></li>
+    <li class="nav-section">Practice</li>
+    <li><a href="/student/quiz" class="sn-link {% if request.path=='/student/quiz' %}active{% endif %}"><span class="nav-icon" data-icon="zap"></span>Quiz Arena</a></li>
+    <li class="nav-section">Finance</li>
+    <li><a href="/student/fees" class="sn-link {% if request.path=='/student/fees' %}active{% endif %}"><span class="nav-icon" data-icon="credit-card"></span>Fee Status</a></li>
+    <li class="nav-section">Account</li>
+    <li>
+      <form method="POST" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="sn-link logout">
+          <span class="nav-icon" data-icon="logout"></span>Sign out
+        </button>
+      </form>
+    </li>
+  </ul>
+</nav>

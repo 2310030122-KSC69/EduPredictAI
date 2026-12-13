@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Sign In – EduPredict AI{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{% block body %}
+<div class="login-wrap">
+  <div class="login-left">
+    <div class="login-brand">
+      <div class="login-brand-row">
+        <div class="brand-mark" data-icon="graduation" data-size="20"></div>
+        <span style="font-weight:600;font-size:16px">EduPredict <span style="color:var(--accent2)">AI</span></span>
+      </div>
+      <h1>Academic performance intelligence for students, faculty, and administrators</h1>
+      <p>Track attendance thresholds, exam component progression, ML-assisted risk signals, and targeted practice in one unified workspace.</p>
+    </div>
+
+    <div class="login-features">
+      <div class="lf-item">
+        <span class="lf-icon" data-icon="chart" data-size="18"></span>
+        <div>
+          <strong style="display:block;color:var(--text);font-weight:500">Institutional &amp; Subject Analytics</strong>
+          <span>Attendance alerts below 75%, component-level marks breakdown, and CSV reporting.</span>
+        </div>
+      </div>
+      <div class="lf-item">
+        <span class="lf-icon" data-icon="cpu" data-size="18"></span>
+        <div>
+          <strong style="display:block;color:var(--text);font-weight:500">Transparent Performance Prediction</strong>
+          <span>Scikit-learn classification models paired with measured GPA, attendance, and factor weights.</span>
+        </div>
+      </div>
+      <div class="lf-item">
+        <span class="lf-icon" data-icon="zap" data-size="18"></span>
+        <div>
+          <strong style="display:block;color:var(--text);font-weight:500">Targeted Quiz Practice</strong>
+          <span>Subject-focused questions, XP streaks, and weak-topic practice recommendations.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="login-right">
+    <div class="login-card page-enter">
+      <div class="role-tabs" role="tablist" aria-label="Select portal role">
+        <button type="button" class="role-tab active" data-role="admin" onclick="setRole('admin',this)">
+          <span data-icon="shield" data-size="14"></span> Admin
+        </button>
+        <button type="button" class="role-tab" data-role="faculty" onclick="setRole('faculty',this)">
+          <span data-icon="faculty" data-size="14"></span> Faculty
+        </button>
+        <button type="button" class="role-tab" data-role="student" onclick="setRole('student',this)">
+          <span data-icon="user" data-size="14"></span> Student
+        </button>
+      </div>
+
+      <h2 id="loginTitle">Admin sign in</h2>
+      <p class="login-sub" id="loginSub">Manage students, faculty, courses, and analytics</p>
+
+      <div id="errorMsg" class="error-msg" role="alert" style="display:none"></div>
+
+      <form onsubmit="event.preventDefault(); doLogin();">
+        <div class="form-group">
+          <label for="emailInput">Email address</label>
+          <input type="email" id="emailInput" placeholder="admin@edupredict.edu" autocomplete="email" required />
+        </div>
+        <div class="form-group">
+          <label for="pwInput">Password</label>
+          <div class="pw-wrap">
+            <input type="password" id="pwInput" placeholder="Enter your password" autocomplete="current-password" required />
+            <button type="button" class="pw-toggle" id="pwToggleBtn" onclick="togglePw()" aria-label="Toggle password visibility" data-icon="eye" data-size="16"></button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-login" id="loginBtn">
+          <span id="loginBtnText">Sign in as Admin</span>
+          <span id="loginSpinner" style="display:none">Signing in…</span>
+        </button>
+      </form>
+
+      <div class="demo-creds">
+        <div class="demo-label">
+          <span>Demo credentials</span>
+          <button type="button" class="btn-xs" onclick="fillDemo()">Use demo</button>
+        </div>
+        <div id="adminCreds" class="demo-row">
+          <span>admin@edupredict.edu</span><span>admin123</span>
+        </div>
+        <div id="facultyCreds" class="demo-row" style="display:none">
+          <span>anitha@edupredict.edu</span><span>faculty123</span>
+        </div>
+        <div id="studentCreds" class="demo-row" style="display:none">
+          <span>aisha@student.edu</span><span>student123</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentRole = 'admin';
+const ROLE_CONFIG = {
+  admin:   {title:'Admin sign in',   sub:'Manage students, faculty, courses, and analytics', ph:'admin@edupredict.edu',  pw:'admin123',   btn:'Sign in as Admin'},
+  faculty: {title:'Faculty sign in', sub:'Mark attendance, enter marks, and view insights',  ph:'anitha@edupredict.edu', pw:'faculty123', btn:'Sign in as Faculty'},
+  student: {title:'Student sign in', sub:'View academic progress, predictions, and quizzes', ph:'aisha@student.edu',     pw:'student123', btn:'Sign in as Student'}
+};
+
+function setRole(role, el) {
+  currentRole = role;
+  document.querySelectorAll('.role-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  const cfg = ROLE_CONFIG[role];
+  document.getElementById('loginTitle').textContent = cfg.title;
+  document.getElementById('loginSub').textContent = cfg.sub;
+  document.getElementById('loginBtnText').textContent = cfg.btn;
+  document.getElementById('emailInput').placeholder = cfg.ph;
+  document.getElementById('adminCreds').style.display   = role === 'admin'   ? 'flex' : 'none';
+  document.getElementById('facultyCreds').style.display = role === 'faculty' ? 'flex' : 'none';
+  document.getElementById('studentCreds').style.display = role === 'student' ? 'flex' : 'none';
+  document.getElementById('errorMsg').style.display = 'none';
+}
+
+function fillDemo() {
+  const cfg = ROLE_CONFIG[currentRole];
+  document.getElementById('emailInput').value = cfg.ph;
+  document.getElementById('pwInput').value = cfg.pw;
+}
+
+function togglePw() {
+  const i = document.getElementById('pwInput');
+  const btn = document.getElementById('pwToggleBtn');
+  const show = i.type === 'password';
+  i.type = show ? 'text' : 'password';
+  btn.innerHTML = icon(show ? 'eye-off' : 'eye', 16);
+}
+
+async function doLogin() {
+  const email = document.getElementById('emailInput').value.trim();
+  const pw = document.getElementById('pwInput').value;
+  if (!email || !pw) { showErr('Please enter email and password.'); return; }
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true;
+  document.getElementById('loginBtnText').style.display = 'none';
+  document.getElementById('loginSpinner').style.display = 'inline';
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email, password: pw})
+    });
+    const data = await res.json();
+    if (data.error) { showErr(data.error); return; }
+    if (data.role === 'admin') window.location.href = '/admin/dashboard';
+    else if (data.role === 'faculty') window.location.href = '/faculty/dashboard';
+    else window.location.href = '/student/dashboard';
+  } catch (e) {
+    showErr('Connection error. Please try again.');
+  } finally {
+    btn.disabled = false;
+    document.getElementById('loginBtnText').style.display = 'inline';
+    document.getElementById('loginSpinner').style.display = 'none';
+  }
+}
+
+function showErr(msg) {
+  const e = document.getElementById('errorMsg');
+  e.textContent = msg;
+  e.style.display = 'block';
+}
+</script>
+{% endblock %}

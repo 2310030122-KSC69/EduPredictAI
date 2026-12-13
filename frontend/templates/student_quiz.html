@@ -1,0 +1,364 @@
+{% extends "base.html" %}
+{% block title %}Quiz Arena – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "student_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title">
+        <h1>Quiz Arena</h1>
+        <span class="header-sub">Targeted concept practice, XP progression, and topic diagnostics</span>
+      </div>
+      <div class="header-right">
+        <span class="badge badge-yellow mono" id="hXP">0 XP</span>
+      </div>
+    </header>
+
+    <div class="page-body page-enter">
+      <div class="quiz-hud">
+        <div class="hud-card"><div class="kpi-icon kpi-orange" data-icon="zap" data-size="18"></div><div><div class="hud-val hud-xp" id="hudXP">0</div><div class="hud-label">Total XP</div></div></div>
+        <div class="hud-card"><div class="kpi-icon kpi-orange" data-icon="trending" data-size="18"></div><div><div class="hud-val hud-streak" id="hudStreak">0</div><div class="hud-label">Active streak</div></div></div>
+        <div class="hud-card"><div class="kpi-icon kpi-green" data-icon="check" data-size="18"></div><div><div class="hud-val hud-correct" id="hudCorrect">0</div><div class="hud-label">Correct answers</div></div></div>
+        <div class="hud-card"><div class="kpi-icon kpi-blue" data-icon="target" data-size="18"></div><div><div class="hud-val" id="hudAcc" style="color:var(--blue)">--</div><div class="hud-label">Accuracy</div></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="level-wrap">
+            <div class="level-num" id="levelNum">1</div>
+            <div class="level-bar-wrap">
+              <div class="level-label">
+                <span>Level <span id="levelLabel">1</span></span>
+                <span class="mono" id="xpToNext">200 XP to next level</span>
+              </div>
+              <div class="level-track"><div class="level-fill" id="levelFill" style="width:0%"></div></div>
+            </div>
+            <div style="text-align:right">
+              <div class="sub-text">Leaderboard Rank</div>
+              <div class="mono" style="font-weight:600;color:var(--accent2)" id="rankDisplay">--</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="streak-banner" id="streakBanner">
+        <span data-icon="zap" data-size="16" style="color:var(--orange)"></span>
+        <div>You are on a <strong id="streakNum">0</strong>-question streak. Streaks of 5+ and 10+ award bonus XP.</div>
+      </div>
+
+      <div class="grid-analytics">
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card">
+            <div class="card-header">
+              <h3>Subject Focus</h3>
+              <button type="button" class="btn-primary btn-sm" onclick="startRecommended()">Practice Recommended</button>
+            </div>
+            <div class="card-body">
+              <div class="tab-bar" style="border:0;padding:0" id="subjectBar"></div>
+            </div>
+          </div>
+
+          <div class="question-card" id="questionCard">
+            <div id="startPlaceholder" style="text-align:center;padding:28px 16px">
+              <div style="font-size:17px;font-weight:600;margin-bottom:6px">Ready to practice?</div>
+              <div class="sub-text" style="margin-bottom:18px">Choose a subject above or start with recommended weak topics.</div>
+              <button type="button" class="btn-primary" onclick="loadQuestion()">Start Quiz</button>
+            </div>
+
+            <div id="questionArea" style="display:none">
+              <div class="q-meta"><span class="badge badge-purple" id="qSubject">Subject</span> · <span id="qMode" class="sub-text"></span></div>
+              <div class="q-text" id="qText"></div>
+              <div class="q-options" id="qOptions"></div>
+              <div id="answerFeedback" style="display:none"></div>
+              <div class="quiz-actions" id="quizActions" style="display:none">
+                <button type="button" class="btn-primary" onclick="loadQuestion()">Next Question</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Recent Attempts</h3></div>
+            <div class="card-body" id="recentHistoryBox"></div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="card">
+            <div class="card-header"><h3>Recommended Study Next</h3></div>
+            <div class="card-body" id="recsBox"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Leaderboard</h3>
+              <button type="button" class="btn-sm" onclick="loadLeaderboard()">Refresh</button>
+            </div>
+            <div class="card-body" style="max-height:280px;overflow-y:auto" id="leaderboardBody"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Subject Accuracy</h3></div>
+            <div class="card-body">
+              <div class="subject-stats-grid" id="subjectStatsGrid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Earned Badges</h3></div>
+        <div class="card-body">
+          <div id="badgesSection"></div>
+          <div class="sub-text" style="margin-top:10px">
+            Milestones: 10 correct (Getting Started) · 25 correct (Silver Scholar) · 50 correct (Gold Master) · 5-streak (On Fire) · 10-streak (Unstoppable)
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentQuestion = null;
+let answered = false;
+let selectedSubject = new URLSearchParams(window.location.search).get('subject') || '';
+let recommendedMode = false;
+let stats = {};
+
+const BADGE_INFO = {
+  'first_10':  { name: 'Getting Started', desc: '10 correct answers' },
+  'silver_25': { name: 'Silver Scholar',  desc: '25 correct answers' },
+  'gold_50':   { name: 'Gold Master',     desc: '50 correct answers' },
+  'streak_5':  { name: 'On Fire',         desc: '5-question streak' },
+  'streak_10': { name: 'Unstoppable',     desc: '10-question streak' },
+};
+
+async function loadStats() {
+  try {
+    const res = await fetch('/api/student/quiz/stats');
+    stats = await res.json();
+    updateHUD();
+    renderSubjectStats();
+    renderRecommendations();
+    renderHistory();
+    renderBadges();
+    buildSubjectBar();
+    loadLeaderboard();
+  } catch (e) {
+    showToast('Failed to load quiz stats', 'error');
+  }
+}
+
+function updateHUD() {
+  const xp = stats.xp || 0;
+  const streak = stats.streak || 0;
+  const correct = stats.total_correct || 0;
+  const total = stats.total_answered || 0;
+  const acc = total > 0 ? Math.round(correct / total * 100) : 0;
+  const level = stats.level || 1;
+
+  document.getElementById('hudXP').textContent = xp;
+  document.getElementById('hudStreak').textContent = streak;
+  document.getElementById('hudCorrect').textContent = correct;
+  document.getElementById('hudAcc').textContent = total > 0 ? acc + '%' : '--';
+  document.getElementById('hXP').textContent = xp + ' XP';
+  document.getElementById('levelNum').textContent = level;
+  document.getElementById('levelLabel').textContent = level;
+
+  const xpInLevel = xp % 200;
+  document.getElementById('levelFill').style.width = (xpInLevel / 200 * 100) + '%';
+  document.getElementById('xpToNext').textContent = (200 - xpInLevel) + ' XP to next level';
+  document.getElementById('rankDisplay').textContent = '#' + (stats.leaderboard_rank || '--');
+
+  const banner = document.getElementById('streakBanner');
+  banner.classList.toggle('show', streak >= 3);
+  document.getElementById('streakNum').textContent = streak;
+}
+
+function buildSubjectBar() {
+  const subs = stats.available_subjects || [];
+  const bar = document.getElementById('subjectBar');
+  bar.innerHTML =
+    `<button type="button" class="sub-chip ${!recommendedMode && selectedSubject === '' ? 'active' : ''}" onclick="selectSub('')">Mixed</button>` +
+    subs.map(s => `<button type="button" class="sub-chip ${!recommendedMode && selectedSubject === s ? 'active' : ''}" data-sub="${escapeHtml(s)}" onclick="selectSub(this.dataset.sub)">${escapeHtml(s)}</button>`).join('');
+}
+
+function selectSub(sub) {
+  recommendedMode = false;
+  selectedSubject = sub;
+  buildSubjectBar();
+}
+
+function startRecommended() {
+  recommendedMode = true;
+  selectedSubject = '';
+  buildSubjectBar();
+  loadQuestion();
+}
+
+async function loadQuestion() {
+  answered = false;
+  document.getElementById('startPlaceholder').style.display = 'none';
+  document.getElementById('questionArea').style.display = '';
+  document.getElementById('answerFeedback').style.display = 'none';
+  document.getElementById('quizActions').style.display = 'none';
+  document.getElementById('qText').textContent = 'Loading question…';
+  document.getElementById('qOptions').innerHTML = '';
+
+  let url = '/api/student/quiz/question';
+  if (recommendedMode) url += '?recommended=1';
+  else if (selectedSubject) url += '?subject=' + encodeURIComponent(selectedSubject);
+
+  const res = await fetch(url);
+  currentQuestion = await res.json();
+
+  document.getElementById('qSubject').textContent = currentQuestion.subject || 'General';
+  document.getElementById('qMode').textContent = `Mode: ${currentQuestion.mode || 'Mixed'}`;
+  document.getElementById('qText').textContent = currentQuestion.question;
+
+  const letters = ['A', 'B', 'C', 'D'];
+  document.getElementById('qOptions').innerHTML = (currentQuestion.options || []).map((opt, i) => `
+    <button type="button" class="q-opt" id="opt_${i}" onclick="selectAnswer(${i})">
+      <div class="opt-letter">${letters[i]}</div>
+      <span>${escapeHtml(opt)}</span>
+    </button>`).join('');
+}
+
+async function selectAnswer(idx) {
+  if (answered) return;
+  answered = true;
+  document.querySelectorAll('.q-opt').forEach(el => { el.disabled = true; });
+  document.getElementById('opt_' + idx)?.classList.add('selected');
+
+  const res = await fetch('/api/student/quiz/answer', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      question: currentQuestion.question,
+      answer: idx,
+      subject: currentQuestion.subject,
+    })
+  });
+  const data = await res.json();
+
+  document.getElementById('opt_' + data.correct_answer)?.classList.add('correct');
+  if (!data.correct) document.getElementById('opt_' + idx)?.classList.add('wrong');
+
+  const fb = document.getElementById('answerFeedback');
+  fb.style.display = '';
+  fb.className = 'answer-feedback ' + (data.correct ? 'correct-fb' : 'wrong-fb');
+  const nextStudyTip = !data.correct
+    ? `<div class="sub-text" style="margin-top:6px">Review <strong>${escapeHtml(data.subject)}</strong> in <a href="/student/materials" style="color:var(--accent2);text-decoration:underline">Study Materials</a> or try another question.</div>`
+    : '';
+  fb.innerHTML = `
+    <div class="fb-header">
+      <span>${data.correct ? 'Correct' : 'Incorrect'}</span>
+      <span class="badge badge-yellow">+${data.xp_gained} XP</span>
+      ${data.streak >= 3 ? `<span class="badge badge-orange">${data.streak} streak</span>` : ''}
+    </div>
+    <div class="fb-exp">${escapeHtml(data.explanation || '')}</div>
+    ${nextStudyTip}`;
+
+  document.getElementById('quizActions').style.display = '';
+
+  if (data.badges_earned && data.badges_earned.length) {
+    showToast(`Badge unlocked: ${data.badges_earned[0].name}`, 'success');
+  }
+
+  const sr = await fetch('/api/student/quiz/stats');
+  stats = await sr.json();
+  updateHUD();
+  renderSubjectStats();
+  renderRecommendations();
+  renderHistory();
+  renderBadges();
+  loadLeaderboard();
+}
+
+function renderRecommendations() {
+  const recs = (stats.recommendations || []).slice(0, 4);
+  document.getElementById('recsBox').innerHTML = recs.length
+    ? recs.map(r => `
+      <div class="ann-item">
+        <div class="ann-content">
+          <div class="ann-title">${escapeHtml(r.subject)} <span class="badge ${r.priority === 'High' ? 'badge-red' : r.priority === 'Medium' ? 'badge-yellow' : 'badge-green'}">${escapeHtml(r.priority)}</span></div>
+          <div class="ann-body">${r.reasons.map(x => escapeHtml(x)).join(' · ')}</div>
+        </div>
+        ${r.has_quiz_bank ? `<button type="button" class="btn-xs" data-sub="${escapeHtml(r.subject)}" onclick="selectSub(this.dataset.sub);loadQuestion();">Practice</button>` : '<a href="/student/materials" class="btn-xs">Materials</a>'}
+      </div>`).join('')
+    : '<div class="empty-state">Complete a few questions to unlock personalized recommendations.</div>';
+}
+
+function renderHistory() {
+  const hist = (stats.recent_history || []).slice(0, 6);
+  document.getElementById('recentHistoryBox').innerHTML = hist.length
+    ? hist.map(h => `
+      <div class="detail-row">
+        <div style="min-width:0">
+          <div style="font-size:13px;font-weight:500">${escapeHtml(h.question)}</div>
+          <div class="sub-text">${escapeHtml(h.subject)} · ${escapeHtml(h.date)}</div>
+        </div>
+        <span class="badge ${h.correct ? 'badge-green' : 'badge-red'}">${h.correct ? '+' + h.xp + ' XP' : 'Missed'}</span>
+      </div>`).join('')
+    : '<div class="empty-state">No recent attempts recorded in this session yet.</div>';
+}
+
+async function loadLeaderboard() {
+  const board = await fetch('/api/student/leaderboard').then(r => r.json());
+  const el = document.getElementById('leaderboardBody');
+  if (!board.length) { el.innerHTML = '<div class="empty-state">No leaderboard entries</div>'; return; }
+  el.innerHTML = board.slice(0, 10).map((p, i) => {
+    const rankCls = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+    const xpPct = (p.xp % 200) / 200 * 100;
+    const initials = (p.avatar || p.name.slice(0, 2)).toUpperCase();
+    return `<div class="lb-row">
+      <div class="lb-rank ${rankCls}">#${i + 1}</div>
+      <div class="lb-avatar">${escapeHtml(initials)}</div>
+      <div style="flex:1;min-width:0">
+        <div class="lb-name">${escapeHtml(p.name)}</div>
+        <div class="xp-bar"><div class="xp-fill" style="width:${xpPct}%"></div></div>
+      </div>
+      <div style="text-align:right">
+        <div class="lb-xp">${p.xp} XP</div>
+        <div class="lb-level">Lv.${p.level} · ${p.streak} streak</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderSubjectStats() {
+  const el = document.getElementById('subjectStatsGrid');
+  const entries = Object.entries(stats.subject_stats || {});
+  if (!entries.length) {
+    el.innerHTML = '<div class="empty-state" style="grid-column:1/-1">No subject attempts yet.</div>';
+    return;
+  }
+  el.innerHTML = entries.map(([sub, d]) => {
+    const acc = d.answered > 0 ? Math.round(d.correct / d.answered * 100) : 0;
+    return `<div class="sub-stat-card">
+      <div class="ssc-name">${escapeHtml(sub)}</div>
+      <div class="ssc-acc">${acc}%</div>
+      <div class="ssc-sub">${d.correct}/${d.answered} correct</div>
+      <div class="ssc-bar"><div class="ssc-fill" style="width:${acc}%"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function renderBadges() {
+  const el = document.getElementById('badgesSection');
+  const earned = stats.badges || [];
+  if (!earned.length) {
+    el.innerHTML = '<div class="sub-text">No badges earned yet. Keep answering to unlock milestones.</div>';
+    return;
+  }
+  el.innerHTML = '<div class="badges-grid">' + earned.map(bid => {
+    const b = BADGE_INFO[bid] || { name: bid, desc: '' };
+    return `<div class="badge-item" title="${escapeHtml(b.desc)}">${icon('award', 14)}<span>${escapeHtml(b.name)}</span></div>`;
+  }).join('') + '</div>';
+}
+
+loadStats();
+if (selectedSubject) loadQuestion();
+</script>
+{% endblock %}

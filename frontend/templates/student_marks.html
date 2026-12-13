@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}My Marks – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "student_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Marks &amp; Grades</h1><span class="header-sub">Component scores, subject averages, and exam stage trends</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="kpi-grid" id="marksKpis"></div>
+
+      <div class="marks-legend">
+        <div class="legend-item legend-insem1">InSem 1 <span class="mono">/25</span></div>
+        <div class="legend-item legend-insem-lab">InSem Lab <span class="mono">/25</span></div>
+        <div class="legend-item legend-insem2">InSem 2 <span class="mono">/25</span></div>
+        <div class="legend-item legend-endsem">End Sem <span class="mono">/50</span></div>
+        <div class="legend-item legend-endlab">End Lab <span class="mono">/25</span></div>
+        <div class="legend-item">Total <span class="mono">/150</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Subject-wise Marks</h3></div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>InSem 1 /25</th><th>InSem Lab /25</th><th>InSem 2 /25</th>
+                  <th>End Sem /50</th><th>End Lab /25</th>
+                  <th>Total /150</th><th>%</th><th>Grade</th>
+                </tr>
+              </thead>
+              <tbody id="marksBody"><tr><td colspan="9" class="loading-row">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><h3>Subject Performance</h3></div>
+          <div class="card-body" id="perfChart"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Component-wise Average</h3></div>
+          <div class="card-body" id="componentChart"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function loadMarks() {
+  const marks = await fetch('/api/student/marks').then(r => r.json());
+  const entries = Object.entries(marks || {});
+
+  const totals = entries.map(([, m]) => m.total);
+  const pcts = entries.map(([, m]) => m.percentage);
+  const avg = pcts.length ? (pcts.reduce((a, b) => a + b, 0) / pcts.length).toFixed(1) : 0;
+  const best = totals.length ? Math.max(...totals) : 0;
+  const topGrd = entries.filter(([, m]) => m.grade === 'O' || m.grade === 'A+').length;
+
+  document.getElementById('marksKpis').innerHTML = `
+    <div class="kpi-card kpi-blue"><div class="kpi-icon">${icon('chart', 18)}</div><div class="kpi-content"><div class="kpi-val">${avg}%</div><div class="kpi-label">Average percentage</div></div></div>
+    <div class="kpi-card kpi-green"><div class="kpi-icon">${icon('award', 18)}</div><div class="kpi-content"><div class="kpi-val">${best}/150</div><div class="kpi-label">Best score</div></div></div>
+    <div class="kpi-card kpi-purple"><div class="kpi-icon">${icon('trending', 18)}</div><div class="kpi-content"><div class="kpi-val">${topGrd}</div><div class="kpi-label">O / A+ grades</div></div></div>
+    <div class="kpi-card kpi-orange"><div class="kpi-icon">${icon('book', 18)}</div><div class="kpi-content"><div class="kpi-val">${entries.length}</div><div class="kpi-label">Subjects</div></div></div>`;
+
+  document.getElementById('marksBody').innerHTML = entries.map(([sub, m]) => `
+    <tr>
+      <td><strong>${escapeHtml(sub)}</strong></td>
+      <td class="mono">${m.insem1}/25</td>
+      <td class="mono">${m.insem_lab}/25</td>
+      <td class="mono">${m.insem2}/25</td>
+      <td class="mono">${m.end_sem}/50</td>
+      <td class="mono">${m.end_lab}/25</td>
+      <td class="mono"><strong>${m.total}/150</strong></td>
+      <td class="mono">${m.percentage}%</td>
+      <td><span class="badge ${gradeBadgeClass(m.grade)}">${escapeHtml(m.grade)}</span></td>
+    </tr>`).join('') || '<tr><td colspan="9" class="loading-row">No marks data available</td></tr>';
+
+  renderSvgBarChart(document.getElementById('perfChart'), entries.map(([sub, m]) => ({
+    label: sub,
+    value: m.percentage,
+    color: m.percentage >= 75 ? 'var(--green)' : m.percentage >= 50 ? 'var(--yellow)' : 'var(--red)',
+  })), { max: 100, suffix: '%' });
+
+  const compAvg = { insem1: 0, insem_lab: 0, insem2: 0, end_sem: 0, end_lab: 0 };
+  entries.forEach(([, m]) => {
+    compAvg.insem1 += m.insem1; compAvg.insem_lab += m.insem_lab;
+    compAvg.insem2 += m.insem2; compAvg.end_sem += m.end_sem; compAvg.end_lab += m.end_lab;
+  });
+  const n = entries.length || 1;
+  renderSvgTrendChart(document.getElementById('componentChart'), [
+    { label: 'InSem 1', value: Number(((compAvg.insem1 / n) / 25 * 100).toFixed(1)) },
+    { label: 'InSem Lab', value: Number(((compAvg.insem_lab / n) / 25 * 100).toFixed(1)) },
+    { label: 'InSem 2', value: Number(((compAvg.insem2 / n) / 25 * 100).toFixed(1)) },
+    { label: 'End Sem', value: Number(((compAvg.end_sem / n) / 50 * 100).toFixed(1)) },
+    { label: 'End Lab', value: Number(((compAvg.end_lab / n) / 25 * 100).toFixed(1)) },
+  ], { max: 100, suffix: '%' });
+}
+
+loadMarks();
+</script>
+{% endblock %}

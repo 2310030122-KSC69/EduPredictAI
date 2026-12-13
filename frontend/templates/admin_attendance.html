@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Attendance – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Attendance</h1><span class="header-sub">Monitor subject attendance and update daily records</span></div>
+    </header>
+
+    <div class="page-body page-enter">
+      <div class="toolbar">
+        <input class="search-input" id="searchInput" placeholder="Search student or roll number" oninput="renderAtt()"/>
+        <select class="filter-select" id="subjectFilter" onchange="renderAtt()"><option value="">All Subjects</option></select>
+        <input type="date" class="filter-select" id="dateInput"/>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Mark Attendance</h3></div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Student</th><th>Roll No</th><th>Subject</th><th>Present %</th><th>Status</th><th>Mark Today</th></tr></thead>
+              <tbody id="attBody"><tr><td colspan="6" class="loading-row">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-warning">
+        <div class="card-header"><h3>Low Attendance Alert (&lt; 75%)</h3></div>
+        <div class="card-body" id="lowAttList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let attData = {};
+const today = new Date().toISOString().split('T')[0];
+document.getElementById('dateInput').value = today;
+
+async function loadAtt() {
+  attData = await fetch('/api/admin/attendance').then(r => r.json());
+  const subs = new Set();
+  Object.values(attData).forEach(d => Object.keys(d.subjects || {}).forEach(s => subs.add(s)));
+  const sel = document.getElementById('subjectFilter');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">All Subjects</option>' + [...subs].sort().map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  sel.value = prev;
+  renderAtt();
+}
+
+function renderAtt() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  const subFilter = document.getElementById('subjectFilter').value;
+  const rows = [];
+  const low = [];
+
+  Object.entries(attData).forEach(([sid, d]) => {
+    if (q && !d.name.toLowerCase().includes(q) && !d.roll_no.toLowerCase().includes(q)) return;
+    Object.entries(d.subjects || {}).forEach(([sub, att]) => {
+      if (subFilter && sub !== subFilter) return;
+      const rate = att.total > 0 ? (att.present / att.total * 100).toFixed(1) : '0.0';
+      const safe = Number(rate) >= 75;
+      rows.push(`
+        <tr>
+          <td><div class="student-cell"><div class="avatar">${escapeHtml(d.avatar || d.name.slice(0, 2).toUpperCase())}</div><span>${escapeHtml(d.name)}</span></div></td>
+          <td><code>${escapeHtml(d.roll_no)}</code></td>
+          <td>${escapeHtml(sub)}</td>
+          <td>
+            <div class="mini-bar-wrap">
+              <div class="mini-bar"><div class="mini-fill ${safe ? 'green' : 'red'}" style="width:${Math.min(Number(rate), 100)}%"></div></div>
+              <span class="mono">${rate}%</span>
+            </div>
+          </td>
+          <td><span class="badge ${safe ? 'badge-green' : 'badge-red'}">${safe ? 'Safe' : 'Low'}</span></td>
+          <td class="action-cell">
+            <button type="button" class="btn-xs btn-present" data-sid="${escapeHtml(sid)}" data-sub="${escapeHtml(sub)}" onclick="mark(this.dataset.sid, this.dataset.sub, 'present')">Present</button>
+            <button type="button" class="btn-xs btn-danger" data-sid="${escapeHtml(sid)}" data-sub="${escapeHtml(sub)}" onclick="mark(this.dataset.sid, this.dataset.sub, 'absent')">Absent</button>
+          </td>
+        </tr>`);
+      if (!safe) {
+        low.push(`<div class="alert-row"><span class="alert-name">${escapeHtml(d.name)}</span><span class="alert-sub">${escapeHtml(sub)}</span><span class="badge badge-red">${rate}%</span></div>`);
+      }
+    });
+  });
+
+  document.getElementById('attBody').innerHTML = rows.join('') || '<tr><td colspan="6" class="loading-row">No records found</td></tr>';
+  document.getElementById('lowAttList').innerHTML = low.length ? low.join('') : '<div class="empty-state">All students are at or above 75% attendance.</div>';
+}
+
+async function mark(sid, subject, action) {
+  const date = document.getElementById('dateInput').value || today;
+  const res = await fetch(`/api/admin/attendance/${encodeURIComponent(sid)}`, {
+    method: 'PUT', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({subject, action, date})
+  });
+  const data = await res.json();
+  if (data.success) {
+    showToast(`Marked ${action} for ${subject} (${data.rate}%)`, action === 'present' ? 'success' : 'info');
+    loadAtt();
+  } else {
+    showToast(data.error || 'Error updating attendance', 'error');
+  }
+}
+
+loadAtt();
+</script>
+{% endblock %}

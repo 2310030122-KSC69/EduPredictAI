@@ -1,0 +1,380 @@
+{% extends "base.html" %}
+{% block title %}Students &amp; Courses – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title">
+        <h1>Students &amp; Courses</h1>
+        <span class="header-sub">Manage student records, CSV import/export, and course curricula</span>
+      </div>
+      <div class="header-right">
+        <button type="button" class="btn-secondary btn-sm" onclick="openModal('coursesModal')">Courses</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="openModal('importModal')">Import CSV</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="exportStudentsCSV()">Export CSV</button>
+        <button type="button" class="btn-primary" onclick="openAddModal()">Add Student</button>
+      </div>
+    </header>
+
+    <div class="page-body page-enter">
+      <div class="toolbar">
+        <input class="search-input" id="searchInput" placeholder="Search by name, roll number, or email" oninput="filterStudents()"/>
+        <select class="filter-select" id="courseFilter" onchange="filterStudents()">
+          <option value="">All Courses</option>
+        </select>
+        <select class="filter-select" id="feeFilter" onchange="filterStudents()">
+          <option value="">All Fee Status</option>
+          <option>Paid</option><option>Partial</option><option>Unpaid</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Student Directory <span class="count-badge" id="studentCount">0</span></h3>
+        </div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Student</th><th>Roll No</th><th>Course</th><th>Sem</th><th>Attendance</th><th>Marks</th><th>Fee</th><th>Actions</th></tr></thead>
+              <tbody id="studentsBody"><tr><td colspan="8" class="loading-row">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Student Modal -->
+<div class="modal-overlay" id="addModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Student</h3><button type="button" onclick="closeModal('addModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>Full Name *</label><input id="f_name" placeholder="Arjun Mehta"/></div>
+        <div class="form-group"><label>Roll Number *</label><input id="f_roll" placeholder="CS2024001"/></div>
+        <div class="form-group"><label>Email</label><input id="f_email" type="email" placeholder="student@student.edu"/></div>
+        <div class="form-group"><label>Phone</label><input id="f_phone" placeholder="9876543210"/></div>
+        <div class="form-group"><label>Date of Birth</label><input id="f_dob" type="date"/></div>
+        <div class="form-group"><label>Course *</label><select id="f_course"></select></div>
+        <div class="form-group"><label>Semester</label>
+          <select id="f_sem"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+        </div>
+        <div class="form-group"><label>Address</label><input id="f_addr" placeholder="City, State"/></div>
+        <div class="form-group"><label>Guardian Name</label><input id="f_guardian" placeholder="Guardian name"/></div>
+        <div class="form-group"><label>Guardian Phone</label><input id="f_gphone" placeholder="9876543210"/></div>
+      </div>
+      <div class="modal-note">Default initial password: <code>student123</code></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('addModal')">Cancel</button>
+      <button type="button" class="btn-primary" onclick="addStudent()">Add Student</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Student Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Edit Student</h3><button type="button" onclick="closeModal('editModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <input type="hidden" id="e_id"/>
+      <div class="form-grid">
+        <div class="form-group"><label>Full Name</label><input id="e_name"/></div>
+        <div class="form-group"><label>Phone</label><input id="e_phone"/></div>
+        <div class="form-group"><label>Course</label><select id="e_course"></select></div>
+        <div class="form-group"><label>Semester</label>
+          <select id="e_sem"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+        </div>
+        <div class="form-group"><label>Address</label><input id="e_addr"/></div>
+        <div class="form-group"><label>Guardian</label><input id="e_guardian"/></div>
+        <div class="form-group"><label>Guardian Phone</label><input id="e_gphone"/></div>
+        <div class="form-group"><label>Date of Birth</label><input id="e_dob" type="date"/></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('editModal')">Cancel</button>
+      <button type="button" class="btn-primary" onclick="saveEdit()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- CSV Import Modal -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal modal-lg">
+    <div class="modal-header"><h3>Import Students from CSV</h3><button type="button" onclick="closeModal('importModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="modal-info">Required header: <code>name</code>. Optional columns: <code>roll_no,email,course,semester,phone,address,guardian,guardian_phone</code>.</div>
+      <div class="form-group">
+        <label>Upload .csv file or paste CSV rows</label>
+        <input type="file" id="csvFileInput" accept=".csv,text/csv" onchange="readCsvFile(this)" style="margin-bottom:8px"/>
+        <textarea id="csvTextInput" rows="6" placeholder="name,roll_no,email,course,semester&#10;Rohan Verma,CS2024010,rohan@student.edu,B.Tech CS,4"></textarea>
+      </div>
+      <div id="importSummary" class="modal-note"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('importModal')">Close</button>
+      <button type="button" class="btn-primary" onclick="submitCsvImport()">Import Students</button>
+    </div>
+  </div>
+</div>
+
+<!-- Courses & Subjects Modal -->
+<div class="modal-overlay" id="coursesModal">
+  <div class="modal modal-lg">
+    <div class="modal-header"><h3>Courses &amp; Subjects</h3><button type="button" onclick="closeModal('coursesModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="form-grid" style="align-items:end;margin-bottom:14px">
+        <div class="form-group" style="margin:0"><label>Course Name</label><input id="c_name" placeholder="B.Tech AI"/></div>
+        <div class="form-group" style="margin:0"><label>Subjects (comma-separated)</label><input id="c_subs" placeholder="Python, Linear Algebra, ML"/></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:16px">
+        <button type="button" class="btn-primary btn-sm" onclick="saveCourse()">Save Course</button>
+      </div>
+      <div id="coursesList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let allStudents = [];
+let coursesMap = {};
+
+async function loadData() {
+  const [studentsRes, coursesRes] = await Promise.all([
+    fetch('/api/admin/students').then(r => r.json()),
+    fetch('/api/admin/courses').then(r => r.json()),
+  ]);
+  allStudents = Array.isArray(studentsRes) ? studentsRes : [];
+  coursesMap = coursesRes.courses || {};
+  populateCourseSelects();
+  renderCoursesList();
+  filterStudents();
+}
+
+function populateCourseSelects() {
+  const names = Object.keys(coursesMap);
+  const filterSel = document.getElementById('courseFilter');
+  const prevFilter = filterSel.value;
+  filterSel.innerHTML = '<option value="">All Courses</option>' + names.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  filterSel.value = prevFilter;
+
+  ['f_course', 'e_course'].forEach(id => {
+    const sel = document.getElementById(id);
+    const prev = sel.value;
+    sel.innerHTML = names.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    if (prev && names.includes(prev)) sel.value = prev;
+  });
+}
+
+function renderCoursesList() {
+  const el = document.getElementById('coursesList');
+  const entries = Object.entries(coursesMap);
+  el.innerHTML = entries.map(([name, subs]) => `
+    <div class="ann-item">
+      <div class="ann-content">
+        <div class="ann-title">${escapeHtml(name)}</div>
+        <div class="ann-body">${subs.map(s => `<span class="badge" style="margin:2px 4px 2px 0">${escapeHtml(s)}</span>`).join('') || 'No subjects'}</div>
+      </div>
+      <div class="action-cell">
+        <button type="button" class="btn-xs" data-course="${escapeHtml(name)}" onclick="editCourseFromList(this.dataset.course)">Edit</button>
+        <button type="button" class="btn-xs btn-danger" data-course="${escapeHtml(name)}" onclick="deleteCourse(this.dataset.course)">Delete</button>
+      </div>
+    </div>`).join('') || '<div class="empty-state">No courses configured.</div>';
+}
+
+function editCourseFromList(name) {
+  document.getElementById('c_name').value = name;
+  document.getElementById('c_subs').value = (coursesMap[name] || []).join(', ');
+}
+
+async function saveCourse() {
+  const name = document.getElementById('c_name').value.trim();
+  const subjects = document.getElementById('c_subs').value;
+  if (!name) { showToast('Course name is required', 'error'); return; }
+  const res = await fetch('/api/admin/courses', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name, subjects})
+  });
+  const d = await res.json();
+  if (d.success) {
+    coursesMap = d.courses;
+    populateCourseSelects();
+    renderCoursesList();
+    document.getElementById('c_name').value = '';
+    document.getElementById('c_subs').value = '';
+    showToast('Course saved');
+  } else {
+    showToast(d.error || 'Failed to save course', 'error');
+  }
+}
+
+async function deleteCourse(name) {
+  if (!confirm(`Delete course "${name}"?`)) return;
+  const res = await fetch(`/api/admin/courses/${encodeURIComponent(name)}`, {method: 'DELETE'});
+  const d = await res.json();
+  if (d.success) {
+    delete coursesMap[name];
+    populateCourseSelects();
+    renderCoursesList();
+    showToast('Course deleted', 'info');
+  } else {
+    showToast(d.error || 'Cannot delete course', 'error');
+  }
+}
+
+function renderStudents(list) {
+  document.getElementById('studentCount').textContent = list.length;
+  document.getElementById('studentsBody').innerHTML = list.map(s => `
+    <tr>
+      <td><div class="student-cell"><div class="avatar">${escapeHtml(s.avatar || s.name.slice(0, 2).toUpperCase())}</div><div><strong>${escapeHtml(s.name)}</strong><div class="sub-text">${escapeHtml(s.email)}</div></div></div></td>
+      <td><code>${escapeHtml(s.roll_no)}</code></td>
+      <td>${escapeHtml(s.course)}</td>
+      <td>Sem ${escapeHtml(s.semester)}</td>
+      <td><span class="badge ${s.avg_attendance >= 75 ? 'badge-green' : 'badge-red'}">${s.avg_attendance}%</span></td>
+      <td><span class="mono">${s.avg_percentage ?? 0}%</span></td>
+      <td><span class="badge ${s.fee_status === 'Paid' ? 'badge-green' : s.fee_status === 'Partial' ? 'badge-orange' : 'badge-red'}">${escapeHtml(s.fee_status)}</span></td>
+      <td class="action-cell">
+        <button type="button" class="btn-xs" onclick="openEditById('${escapeHtml(s.id)}')">Edit</button>
+        <button type="button" class="btn-xs btn-danger" onclick="deleteStudent('${escapeHtml(s.id)}')">Delete</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="8" class="loading-row">No students match current filters</td></tr>';
+}
+
+function filterStudents() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  const course = document.getElementById('courseFilter').value;
+  const fee = document.getElementById('feeFilter').value;
+  const filtered = allStudents.filter(s =>
+    (!q || s.name.toLowerCase().includes(q) || s.roll_no.toLowerCase().includes(q) || (s.email || '').toLowerCase().includes(q)) &&
+    (!course || s.course === course) &&
+    (!fee || s.fee_status === fee)
+  );
+  renderStudents(filtered);
+}
+
+function openAddModal() { openModal('addModal'); }
+
+async function addStudent() {
+  const name = document.getElementById('f_name').value.trim();
+  if (!name) { showToast('Name is required', 'error'); return; }
+  const body = {
+    name,
+    roll_no: document.getElementById('f_roll').value,
+    email: document.getElementById('f_email').value,
+    phone: document.getElementById('f_phone').value,
+    dob: document.getElementById('f_dob').value,
+    course: document.getElementById('f_course').value,
+    semester: document.getElementById('f_sem').value,
+    address: document.getElementById('f_addr').value,
+    guardian: document.getElementById('f_guardian').value,
+    guardian_phone: document.getElementById('f_gphone').value,
+  };
+  const res = await fetch('/api/admin/students', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await res.json();
+  if (data.success) {
+    closeModal('addModal');
+    loadData();
+    showToast('Student added');
+  } else {
+    showToast(data.error || 'Error adding student', 'error');
+  }
+}
+
+function openEditById(sid) {
+  const s = allStudents.find(item => item.id === sid);
+  if (!s) return;
+  document.getElementById('e_id').value = s.id;
+  document.getElementById('e_name').value = s.name || '';
+  document.getElementById('e_phone').value = s.phone || '';
+  document.getElementById('e_course').value = s.course || '';
+  document.getElementById('e_sem').value = String(s.semester || 1);
+  document.getElementById('e_addr').value = s.address || '';
+  document.getElementById('e_guardian').value = s.guardian || '';
+  document.getElementById('e_gphone').value = s.guardian_phone || '';
+  document.getElementById('e_dob').value = s.dob || '';
+  openModal('editModal');
+}
+
+async function saveEdit() {
+  const sid = document.getElementById('e_id').value;
+  const body = {
+    name: document.getElementById('e_name').value,
+    phone: document.getElementById('e_phone').value,
+    course: document.getElementById('e_course').value,
+    semester: document.getElementById('e_sem').value,
+    address: document.getElementById('e_addr').value,
+    guardian: document.getElementById('e_guardian').value,
+    guardian_phone: document.getElementById('e_gphone').value,
+    dob: document.getElementById('e_dob').value,
+  };
+  const res = await fetch(`/api/admin/students/${encodeURIComponent(sid)}`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await res.json();
+  if (data.success) {
+    closeModal('editModal');
+    loadData();
+    showToast('Student updated');
+  } else {
+    showToast(data.error || 'Update failed', 'error');
+  }
+}
+
+async function deleteStudent(sid) {
+  const s = allStudents.find(item => item.id === sid);
+  const label = s ? s.name : sid;
+  if (!confirm(`Delete student "${label}"? This removes all associated records.`)) return;
+  const res = await fetch(`/api/admin/students/${encodeURIComponent(sid)}`, {method: 'DELETE'});
+  const d = await res.json();
+  if (d.success) {
+    loadData();
+    showToast('Student deleted', 'info');
+  } else {
+    showToast(d.error || 'Delete failed', 'error');
+  }
+}
+
+function readCsvFile(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { document.getElementById('csvTextInput').value = reader.result || ''; };
+  reader.readAsText(file);
+}
+
+async function submitCsvImport() {
+  const csv_text = document.getElementById('csvTextInput').value.trim();
+  if (!csv_text) { showToast('Paste or select a CSV first', 'error'); return; }
+  const res = await fetch('/api/admin/students/import', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({csv_text})
+  });
+  const d = await res.json();
+  const sum = document.getElementById('importSummary');
+  if (d.success) {
+    sum.textContent = `Imported ${d.added} student(s).` + (d.errors?.length ? ` Skipped: ${d.errors.join(' | ')}` : '');
+    loadData();
+    showToast(`Imported ${d.added} student(s)`);
+  } else {
+    sum.textContent = d.error || 'Import failed';
+    showToast(d.error || 'Import failed', 'error');
+  }
+}
+
+function exportStudentsCSV() {
+  const headers = ['ID', 'Roll No', 'Name', 'Email', 'Course', 'Semester', 'Attendance %', 'Marks %', 'Fee Status'];
+  const rows = [headers, ...allStudents.map(s => [
+    s.id, s.roll_no, s.name, s.email, s.course, s.semester, s.avg_attendance, s.avg_percentage ?? 0, s.fee_status
+  ])];
+  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
+  a.download = 'students_directory.csv';
+  a.click();
+}
+
+loadData();
+</script>
+{% endblock %}

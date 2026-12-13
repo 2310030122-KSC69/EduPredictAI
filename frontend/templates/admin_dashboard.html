@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title">
+        <h1>Institution Overview</h1>
+        <span class="header-sub">{{ user.name if user else 'Admin' }} · Academic &amp; operational summary</span>
+      </div>
+      <div class="header-right">
+        <div class="header-date" id="headerDate"></div>
+        <div class="header-avatar">{{ user.name[:2].upper() if user else 'AD' }}</div>
+      </div>
+    </header>
+
+    <div class="page-body page-enter">
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-blue">
+          <div class="kpi-icon" data-icon="users" data-size="18"></div>
+          <div class="kpi-content">
+            <div class="kpi-val" id="kpiStudents">—</div>
+            <div class="kpi-label">Enrolled students</div>
+            <div class="kpi-sub" id="kpiFacultySub">—</div>
+          </div>
+        </div>
+        <div class="kpi-card kpi-purple">
+          <div class="kpi-icon" data-icon="calendar" data-size="18"></div>
+          <div class="kpi-content">
+            <div class="kpi-val" id="kpiAtt">—</div>
+            <div class="kpi-label">Average attendance</div>
+            <div class="kpi-sub" id="kpiLowAttSub">—</div>
+          </div>
+        </div>
+        <div class="kpi-card kpi-orange">
+          <div class="kpi-icon" data-icon="alert" data-size="18"></div>
+          <div class="kpi-content">
+            <div class="kpi-val" id="kpiRisk">—</div>
+            <div class="kpi-label">At-risk students</div>
+            <div class="kpi-sub" id="kpiMarksSub">—</div>
+          </div>
+        </div>
+        <div class="kpi-card kpi-green">
+          <div class="kpi-icon" data-icon="credit-card" data-size="18"></div>
+          <div class="kpi-content">
+            <div class="kpi-val" id="kpiCollected">—</div>
+            <div class="kpi-label">Fees collected</div>
+            <div class="kpi-sub" id="kpiDueSub">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-analytics">
+        <div class="card">
+          <div class="card-header">
+            <h3>Subject Performance &amp; Attendance</h3>
+            <a href="/admin/reports" class="btn-sm">Reports</a>
+          </div>
+          <div class="card-body" id="subjectPerfChart"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Academic Risk Breakdown</h3>
+            <a href="/admin/predict" class="btn-sm">Predictor</a>
+          </div>
+          <div class="card-body" id="riskDonut"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3>Course Enrollment</h3>
+            <a href="/admin/students" class="btn-sm">Manage courses</a>
+          </div>
+          <div class="card-body" id="courseDist"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>ML Model Comparison</h3>
+            <span class="badge badge-blue" id="bestModelBadge">Model</span>
+          </div>
+          <div class="card-body" id="modelPerf"></div>
+        </div>
+      </div>
+
+      <div class="grid-analytics">
+        <div class="card">
+          <div class="card-header">
+            <h3>Students Overview</h3>
+            <a href="/admin/students" class="btn-sm">View all</a>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Student</th><th>Roll No</th><th>Course</th><th>Attendance</th><th>Marks</th><th>Fee</th></tr></thead>
+                <tbody id="studentsTableBody"><tr><td colspan="6" class="loading-row">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Recent Audit Activity</h3>
+            <a href="/admin/reports" class="btn-sm">Audit log</a>
+          </div>
+          <div class="card-body" id="auditList"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Recent Announcements</h3>
+          <a href="/admin/announcements" class="btn-sm">Manage</a>
+        </div>
+        <div class="card-body" id="annList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.getElementById('headerDate').textContent = new Date().toLocaleDateString('en-IN', {
+  weekday: 'long', year: 'numeric', month: 'short', day: 'numeric'
+});
+
+async function loadDashboard() {
+  document.getElementById('subjectPerfChart').innerHTML = renderSkeletonRows(4);
+  document.getElementById('courseDist').innerHTML = renderSkeletonRows(3);
+  document.getElementById('modelPerf').innerHTML = renderSkeletonRows(4);
+
+  try {
+    const [stats, students, metrics, anns, analytics, logs] = await Promise.all([
+      fetch('/api/admin/stats').then(r => r.json()),
+      fetch('/api/admin/students').then(r => r.json()),
+      fetch('/api/admin/model-metrics').then(r => r.json()),
+      fetch('/api/admin/announcements').then(r => r.json()),
+      fetch('/api/admin/analytics').then(r => r.json()),
+      fetch('/api/admin/audit-logs?limit=6').then(r => r.json()),
+    ]);
+
+    document.getElementById('kpiStudents').textContent = stats.total_students ?? 0;
+    document.getElementById('kpiFacultySub').textContent = `${stats.total_faculty || 0} faculty members`;
+    document.getElementById('kpiAtt').textContent = `${stats.avg_attendance ?? 0}%`;
+    document.getElementById('kpiLowAttSub').textContent = `${stats.low_attendance_students || 0} below 75%`;
+    document.getElementById('kpiRisk').textContent = stats.at_risk_students ?? 0;
+    document.getElementById('kpiMarksSub').textContent = `Avg marks ${stats.avg_marks ?? 0}%`;
+    document.getElementById('kpiCollected').textContent = formatCompactCurrency(stats.fee_collection || 0);
+    document.getElementById('kpiDueSub').textContent = `${formatCompactCurrency(stats.fee_pending || 0)} pending`;
+
+    // Subject averages SVG bar chart
+    const subItems = (analytics.subject_averages || []).slice(0, 8).map(s => ({
+      label: s.subject,
+      value: s.avg_marks,
+      color: s.avg_marks >= 70 ? 'var(--green)' : s.avg_marks >= 50 ? 'var(--accent)' : 'var(--red)',
+    }));
+    renderSvgBarChart(document.getElementById('subjectPerfChart'), subItems, { max: 100, suffix: '%' });
+
+    // Risk donut
+    const rc = analytics.risk_distribution || { Low: 0, Medium: 0, High: 0 };
+    renderSvgDonut(document.getElementById('riskDonut'), [
+      { label: 'Low risk', value: rc.Low || 0, color: 'var(--green)' },
+      { label: 'Medium risk', value: rc.Medium || 0, color: 'var(--yellow)' },
+      { label: 'High risk', value: rc.High || 0, color: 'var(--red)' },
+    ], { centerLabel: 'Students' });
+
+    // Course distribution
+    const courses = stats.course_distribution || {};
+    const totalCourses = Object.values(courses).reduce((a, b) => a + b, 0) || 1;
+    const palette = ['var(--accent)', 'var(--teal)', 'var(--yellow)', 'var(--blue)'];
+    document.getElementById('courseDist').innerHTML = Object.keys(courses).length
+      ? Object.entries(courses).map(([c, n], i) => `
+        <div class="bar-row">
+          <span class="bar-label">${escapeHtml(c)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${(n / totalCourses * 100).toFixed(0)}%;background:${palette[i % palette.length]}"></div></div>
+          <span class="bar-val">${n}</span>
+        </div>`).join('')
+      : '<div class="empty-state">No course enrollments yet.</div>';
+
+    // Model performance
+    if (metrics.best_model) {
+      document.getElementById('bestModelBadge').textContent = `Best: ${metrics.best_model.replace(/_/g, ' ')}`;
+    }
+    if (metrics.models && metrics.models.length) {
+      document.getElementById('modelPerf').innerHTML = metrics.models.map((m, i) => `
+        <div class="bar-row">
+          <span class="bar-label">${escapeHtml(m.model.replace(/_/g, ' '))}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${m.accuracy}%;background:${m.model === metrics.best_model ? 'var(--green)' : palette[i % palette.length]}"></div></div>
+          <span class="bar-val">${m.accuracy}%</span>
+        </div>`).join('');
+    } else {
+      document.getElementById('modelPerf').innerHTML = '<div class="empty-state">Model metrics unavailable.</div>';
+    }
+
+    // Students overview
+    const tbody = document.getElementById('studentsTableBody');
+    const rows = (Array.isArray(students) ? students : []).slice(0, 6).map(s => `
+      <tr>
+        <td><div class="student-cell"><div class="avatar">${escapeHtml(s.avatar || s.name.slice(0, 2).toUpperCase())}</div><span>${escapeHtml(s.name)}</span></div></td>
+        <td><code>${escapeHtml(s.roll_no)}</code></td>
+        <td>${escapeHtml(s.course)}</td>
+        <td><span class="badge ${s.avg_attendance >= 75 ? 'badge-green' : 'badge-red'}">${s.avg_attendance}%</span></td>
+        <td><span class="mono">${s.avg_percentage ?? 0}%</span></td>
+        <td><span class="badge ${s.fee_status === 'Paid' ? 'badge-green' : s.fee_status === 'Partial' ? 'badge-orange' : 'badge-red'}">${escapeHtml(s.fee_status)}</span></td>
+      </tr>`).join('');
+    tbody.innerHTML = rows || '<tr><td colspan="6" class="loading-row">No students found</td></tr>';
+
+    // Audit activity
+    document.getElementById('auditList').innerHTML = (Array.isArray(logs) && logs.length)
+      ? logs.map(l => `
+        <div class="ann-item">
+          <div class="ann-content">
+            <div class="ann-title">${escapeHtml(l.action.replace(/_/g, ' '))} · <code>${escapeHtml(l.target)}</code></div>
+            <div class="ann-body">${escapeHtml(l.details || l.actor_name)}</div>
+          </div>
+          <div class="ann-date">${escapeHtml((l.timestamp || '').slice(5, 16))}</div>
+        </div>`).join('')
+      : '<div class="empty-state">No recent administrative changes logged.</div>';
+
+    // Announcements
+    document.getElementById('annList').innerHTML = (Array.isArray(anns) && anns.length)
+      ? anns.slice(0, 3).map(a => `
+        <div class="ann-item">
+          <div class="ann-priority ${escapeHtml(a.priority)}"></div>
+          <div class="ann-content">
+            <div class="ann-title">${escapeHtml(a.title)}</div>
+            <div class="ann-body">${escapeHtml(a.body.slice(0, 140))}${a.body.length > 140 ? '…' : ''}</div>
+          </div>
+          <div class="ann-date">${escapeHtml(a.date)}</div>
+        </div>`).join('')
+      : '<div class="empty-state">No announcements yet.</div>';
+  } catch (err) {
+    showToast('Failed to load dashboard data', 'error');
+  }
+}
+
+loadDashboard();
+</script>
+{% endblock %}

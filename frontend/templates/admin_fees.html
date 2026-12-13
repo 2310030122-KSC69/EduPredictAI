@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Fee Management – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Fee Management</h1><span class="header-sub">Track balances, record payments, and review receipts</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-green"><div class="kpi-icon" data-icon="check" data-size="18"></div><div class="kpi-content"><div class="kpi-val" id="kpiPaid">—</div><div class="kpi-label">Total collected</div></div></div>
+        <div class="kpi-card kpi-orange"><div class="kpi-icon" data-icon="clock" data-size="18"></div><div class="kpi-content"><div class="kpi-val" id="kpiDue">—</div><div class="kpi-label">Total pending</div></div></div>
+        <div class="kpi-card kpi-blue"><div class="kpi-icon" data-icon="users" data-size="18"></div><div class="kpi-content"><div class="kpi-val" id="kpiFullPaid">—</div><div class="kpi-label">Fully paid</div></div></div>
+        <div class="kpi-card kpi-red"><div class="kpi-icon" data-icon="alert" data-size="18"></div><div class="kpi-content"><div class="kpi-val" id="kpiUnpaid">—</div><div class="kpi-label">Unpaid</div></div></div>
+      </div>
+
+      <div class="toolbar">
+        <input class="search-input" id="searchInput" placeholder="Search student or roll number" oninput="filterFees()"/>
+        <select class="filter-select" id="statusFilter" onchange="filterFees()">
+          <option value="">All Status</option><option>Paid</option><option>Partial</option><option>Unpaid</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Student</th><th>Course</th><th>Total Due</th><th>Paid</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="feesBody"><tr><td colspan="7" class="loading-row">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Payment Modal -->
+<div class="modal-overlay" id="payModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Record Payment</h3><button type="button" onclick="closeModal('payModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="modal-info" id="payInfo"></div>
+      <input type="hidden" id="p_sid"/>
+      <div class="form-grid">
+        <div class="form-group"><label>Amount (₹)</label><input id="p_amount" type="number" min="1" placeholder="42500"/></div>
+        <div class="form-group"><label>Payment Mode</label>
+          <select id="p_mode"><option>Online</option><option>Cash</option><option>Cheque</option><option>DD</option></select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('payModal')">Cancel</button>
+      <button type="button" class="btn-primary" onclick="addPayment()">Record Payment</button>
+    </div>
+  </div>
+</div>
+
+<!-- Transactions Modal -->
+<div class="modal-overlay" id="txnModal">
+  <div class="modal modal-lg">
+    <div class="modal-header"><h3>Transaction History</h3><button type="button" onclick="closeModal('txnModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body" id="txnBody"></div>
+  </div>
+</div>
+
+<script>
+let feesData = [];
+
+async function loadFees() {
+  feesData = await fetch('/api/admin/fees').then(r => r.json());
+  const paid = feesData.reduce((s, f) => s + f.paid, 0);
+  const due = feesData.reduce((s, f) => s + f.balance, 0);
+  document.getElementById('kpiPaid').textContent = formatCompactCurrency(paid);
+  document.getElementById('kpiDue').textContent = formatCompactCurrency(due);
+  document.getElementById('kpiFullPaid').textContent = feesData.filter(f => f.status === 'Paid').length;
+  document.getElementById('kpiUnpaid').textContent = feesData.filter(f => f.status === 'Unpaid').length;
+  filterFees();
+}
+
+function renderFees(list) {
+  document.getElementById('feesBody').innerHTML = list.map(f => `
+    <tr>
+      <td><div class="student-cell"><div class="avatar">${escapeHtml(f.avatar || f.name.slice(0, 2).toUpperCase())}</div><div><strong>${escapeHtml(f.name)}</strong><div class="sub-text">${escapeHtml(f.roll_no)}</div></div></div></td>
+      <td>${escapeHtml(f.course)}</td>
+      <td class="mono">${formatCurrency(f.total_due)}</td>
+      <td class="mono text-green">${formatCurrency(f.paid)}</td>
+      <td class="mono ${f.balance > 0 ? 'text-red' : 'text-green'}">${formatCurrency(f.balance)}</td>
+      <td><span class="badge ${f.status === 'Paid' ? 'badge-green' : f.status === 'Partial' ? 'badge-orange' : 'badge-red'}">${escapeHtml(f.status)}</span></td>
+      <td class="action-cell">
+        ${f.balance > 0 ? `<button type="button" class="btn-xs btn-present" onclick="openPayById('${escapeHtml(f.id)}')">Record Pay</button>` : ''}
+        <button type="button" class="btn-xs" onclick="openTxnById('${escapeHtml(f.id)}')">History</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="7" class="loading-row">No fee records found</td></tr>';
+}
+
+function filterFees() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  const s = document.getElementById('statusFilter').value;
+  renderFees(feesData.filter(f =>
+    (!q || f.name.toLowerCase().includes(q) || f.roll_no.toLowerCase().includes(q)) &&
+    (!s || f.status === s)
+  ));
+}
+
+function openPayById(sid) {
+  const f = feesData.find(item => item.id === sid);
+  if (!f) return;
+  document.getElementById('p_sid').value = f.id;
+  document.getElementById('p_amount').value = f.balance;
+  document.getElementById('payInfo').innerHTML = `Recording payment for <strong>${escapeHtml(f.name)}</strong> · Balance: ${formatCurrency(f.balance)}`;
+  openModal('payModal');
+}
+
+async function addPayment() {
+  const sid = document.getElementById('p_sid').value;
+  const body = { amount: document.getElementById('p_amount').value, mode: document.getElementById('p_mode').value };
+  const res = await fetch(`/api/admin/fees/${encodeURIComponent(sid)}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await res.json();
+  if (data.success) {
+    closeModal('payModal');
+    loadFees();
+    showToast(`Payment recorded · Receipt ${data.receipt}`);
+  } else {
+    showToast(data.error || 'Payment failed', 'error');
+  }
+}
+
+function openTxnById(sid) {
+  const f = feesData.find(item => item.id === sid);
+  const txns = f?.transactions || [];
+  document.getElementById('txnBody').innerHTML = txns.length
+    ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Receipt</th><th>Amount</th><th>Date</th><th>Mode</th><th>Status</th></tr></thead><tbody>
+        ${txns.map(t => `<tr><td><code>${escapeHtml(t.receipt)}</code></td><td class="mono text-green">${formatCurrency(t.amount)}</td><td class="mono">${escapeHtml(t.date)}</td><td>${escapeHtml(t.mode)}</td><td><span class="badge badge-green">${escapeHtml(t.status)}</span></td></tr>`).join('')}
+      </tbody></table></div>`
+    : '<div class="empty-state">No transactions recorded yet.</div>';
+  openModal('txnModal');
+}
+
+loadFees();
+</script>
+{% endblock %}

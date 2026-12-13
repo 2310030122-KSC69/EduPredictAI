@@ -1,0 +1,33 @@
+<!-- faculty_layout.html -->
+<nav class="sidebar" id="sidebar" aria-label="Faculty navigation">
+  <div class="sidebar-brand">
+    <div class="brand-mark" data-icon="graduation" data-size="18"></div>
+    <div class="sb-title">EduPredict <span>AI</span></div>
+    <button type="button" class="sb-close" onclick="toggleSidebar()" aria-label="Close navigation" data-icon="x" data-size="16"></button>
+  </div>
+  <div class="sidebar-user">
+    <div class="su-avatar role-faculty">{{ user.name[:2].upper() if user else 'FC' }}</div>
+    <div class="su-info">
+      <div class="su-name">{{ user.name if user else 'Faculty' }}</div>
+      <div class="su-role">Faculty Portal</div>
+    </div>
+  </div>
+  <ul class="sidebar-nav">
+    <li class="nav-section">Overview</li>
+    <li><a href="/faculty/dashboard" class="sn-link {% if request.path=='/faculty/dashboard' %}active{% endif %}"><span class="nav-icon" data-icon="dashboard"></span>Dashboard</a></li>
+    <li class="nav-section">Classroom</li>
+    <li><a href="/faculty/attendance" class="sn-link {% if request.path=='/faculty/attendance' %}active{% endif %}"><span class="nav-icon" data-icon="calendar"></span>Mark Attendance</a></li>
+    <li><a href="/faculty/marks" class="sn-link {% if request.path=='/faculty/marks' %}active{% endif %}"><span class="nav-icon" data-icon="clipboard"></span>Enter Marks</a></li>
+    <li class="nav-section">Communication</li>
+    <li><a href="/faculty/announcements" class="sn-link {% if request.path=='/faculty/announcements' %}active{% endif %}"><span class="nav-icon" data-icon="megaphone"></span>Announcements</a></li>
+    <li class="nav-section">Account</li>
+    <li>
+      <form method="POST" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="sn-link logout">
+          <span class="nav-icon" data-icon="logout"></span>Sign out
+        </button>
+      </form>
+    </li>
+  </ul>
+</nav>

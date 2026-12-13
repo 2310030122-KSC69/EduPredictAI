@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Announcements &amp; Resources – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "admin_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Announcements &amp; Resources</h1><span class="header-sub">Broadcast notices, manage study materials, and review student feedback</span></div>
+      <div class="header-right">
+        <button type="button" class="btn-secondary btn-sm" onclick="openModal('matModal')">Add Material</button>
+        <button type="button" class="btn-primary" onclick="openModal('annModal')">New Announcement</button>
+      </div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="tab-bar" role="tablist">
+        <button type="button" class="rtab active" onclick="switchPanel('anns', this)">Announcements</button>
+        <button type="button" class="rtab" onclick="switchPanel('mats', this)">Study Materials</button>
+        <button type="button" class="rtab" onclick="switchPanel('fb', this)">Student Feedback</button>
+      </div>
+
+      <div id="panel-anns" class="card"><div class="card-body" id="annList"></div></div>
+      <div id="panel-mats" class="card" style="display:none"><div class="card-body" id="matList"></div></div>
+      <div id="panel-fb" class="card" style="display:none"><div class="card-body" id="fbList"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Announcement Modal -->
+<div class="modal-overlay" id="annModal">
+  <div class="modal">
+    <div class="modal-header"><h3>New Announcement</h3><button type="button" onclick="closeModal('annModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>Title *</label><input id="a_title" placeholder="Mid-semester schedule"/></div>
+      <div class="form-group"><label>Message *</label><textarea id="a_body" rows="4" placeholder="Write announcement details…"></textarea></div>
+      <div class="form-group"><label>Priority</label>
+        <select id="a_priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('annModal')">Cancel</button>
+      <button type="button" class="btn-primary" onclick="postAnn()">Publish</button>
+    </div>
+  </div>
+</div>
+
+<!-- Material Modal -->
+<div class="modal-overlay" id="matModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Study Material</h3><button type="button" onclick="closeModal('matModal')" aria-label="Close" data-icon="x" data-size="15"></button></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>Title *</label><input id="m_title" placeholder="Graph Algorithms Notes"/></div>
+        <div class="form-group"><label>Subject *</label><input id="m_subject" placeholder="Algorithms"/></div>
+        <div class="form-group"><label>Type</label><select id="m_type"><option>PDF</option><option>Video</option><option>Link</option><option>Doc</option></select></div>
+        <div class="form-group"><label>Resource URL</label><input id="m_url" placeholder="https://…"/></div>
+      </div>
+      <div class="form-group"><label>Description</label><textarea id="m_desc" rows="2" placeholder="Optional topic summary"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal('matModal')">Cancel</button>
+      <button type="button" class="btn-primary" onclick="postMat()">Save Material</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function switchPanel(name, btn) {
+  ['anns', 'mats', 'fb'].forEach(p => document.getElementById('panel-' + p).style.display = 'none');
+  document.getElementById('panel-' + name).style.display = '';
+  document.querySelectorAll('.rtab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+async function loadAll() {
+  const [anns, mats, fbs] = await Promise.all([
+    fetch('/api/admin/announcements').then(r => r.json()),
+    fetch('/api/admin/materials').then(r => r.json()),
+    fetch('/api/admin/feedback').then(r => r.json()),
+  ]);
+
+  document.getElementById('annList').innerHTML = (Array.isArray(anns) && anns.length)
+    ? anns.map(a => `
+      <div class="ann-card priority-${escapeHtml(a.priority)}">
+        <div class="ann-header">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="ann-priority-badge ${escapeHtml(a.priority)}">${escapeHtml(a.priority)}</span>
+            <strong class="ann-card-title">${escapeHtml(a.title)}</strong>
+          </div>
+          <div class="ann-meta">
+            <span class="mono">${escapeHtml(a.date)}</span>
+            <button type="button" class="btn-xs btn-danger" onclick="deleteAnn('${escapeHtml(a.id)}')">Delete</button>
+          </div>
+        </div>
+        <p class="ann-card-body">${escapeHtml(a.body)}</p>
+        <div class="ann-footer">Posted by ${escapeHtml(a.by)}</div>
+      </div>`).join('')
+    : '<div class="empty-state">No announcements yet.</div>';
+
+  document.getElementById('matList').innerHTML = (Array.isArray(mats) && mats.length)
+    ? mats.map(m => `
+      <div class="material-card">
+        <div class="mat-icon">${icon('book', 18)}</div>
+        <div class="mat-info">
+          <div class="mat-title">${escapeHtml(m.title)}</div>
+          <div class="mat-meta">${escapeHtml(m.subject)} · ${escapeHtml(m.type)} · ${escapeHtml(m.uploaded_by)} · ${escapeHtml(m.date)}</div>
+        </div>
+        <button type="button" class="btn-xs btn-danger" onclick="deleteMat('${escapeHtml(m.id)}')">Delete</button>
+      </div>`).join('')
+    : '<div class="empty-state">No study materials added yet.</div>';
+
+  document.getElementById('fbList').innerHTML = (Array.isArray(fbs) && fbs.length)
+    ? fbs.map(f => `
+      <div class="ann-item">
+        <div class="ann-content">
+          <div class="ann-title">${escapeHtml(f.subject)} · <span class="badge badge-blue">${escapeHtml(f.rating)}/5</span></div>
+          <div class="ann-body">${escapeHtml(f.comment)}</div>
+          <div class="sub-text">${escapeHtml(f.name)} (${escapeHtml(f.roll_no)})</div>
+        </div>
+        <div class="ann-date">${escapeHtml(f.date)}</div>
+      </div>`).join('')
+    : '<div class="empty-state">No student feedback submitted yet.</div>';
+}
+
+async function postAnn() {
+  const title = document.getElementById('a_title').value.trim();
+  const body = document.getElementById('a_body').value.trim();
+  if (!title || !body) { showToast('Title and message are required', 'error'); return; }
+  const res = await fetch('/api/admin/announcements', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({title, body, priority: document.getElementById('a_priority').value})
+  });
+  const data = await res.json();
+  if (data.success) {
+    closeModal('annModal');
+    document.getElementById('a_title').value = '';
+    document.getElementById('a_body').value = '';
+    loadAll();
+    showToast('Announcement published');
+  } else {
+    showToast(data.error || 'Error', 'error');
+  }
+}
+
+async function deleteAnn(id) {
+  if (!confirm('Delete this announcement?')) return;
+  await fetch(`/api/admin/announcements/${encodeURIComponent(id)}`, {method: 'DELETE'});
+  loadAll();
+  showToast('Announcement deleted', 'info');
+}
+
+async function postMat() {
+  const title = document.getElementById('m_title').value.trim();
+  const subject = document.getElementById('m_subject').value.trim();
+  if (!title || !subject) { showToast('Title and subject are required', 'error'); return; }
+  const res = await fetch('/api/admin/materials', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      title, subject,
+      type: document.getElementById('m_type').value,
+      url: document.getElementById('m_url').value.trim() || '#',
+      description: document.getElementById('m_desc').value.trim(),
+    })
+  });
+  const d = await res.json();
+  if (d.success) {
+    closeModal('matModal');
+    document.getElementById('m_title').value = '';
+    document.getElementById('m_subject').value = '';
+    document.getElementById('m_url').value = '';
+    document.getElementById('m_desc').value = '';
+    loadAll();
+    showToast('Study material saved');
+  }
+}
+
+async function deleteMat(id) {
+  if (!confirm('Remove this material?')) return;
+  await fetch(`/api/admin/materials/${encodeURIComponent(id)}`, {method: 'DELETE'});
+  loadAll();
+  showToast('Material removed', 'info');
+}
+
+loadAll();
+</script>
+{% endblock %}

@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Study Materials – EduPredict AI{% endblock %}
+{% block body_class %}app-page{% endblock %}
+{% block body %}
+<div class="app-layout">
+  {% include "student_layout.html" %}
+  <div class="app-main">
+    <header class="app-header">
+      <button type="button" class="menu-btn" onclick="toggleSidebar()" aria-label="Open navigation" data-icon="menu" data-size="18"></button>
+      <div class="header-title"><h1>Study Materials</h1><span class="header-sub">Course resources and subject feedback</span></div>
+    </header>
+    <div class="page-body page-enter">
+      <div class="toolbar">
+        <input class="search-input" id="matSearch" placeholder="Search materials by title or subject" oninput="renderMaterials()"/>
+        <select class="filter-select" id="matSubject" onchange="renderMaterials()"><option value="">All Subjects</option></select>
+      </div>
+
+      <div id="materialsList"></div>
+
+      <div class="card">
+        <div class="card-header"><h3>Submit Course Feedback</h3></div>
+        <div class="card-body">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="fb-subject">Subject *</label>
+              <input id="fb-subject" placeholder="Data Structures"/>
+            </div>
+            <div class="form-group">
+              <label>Rating</label>
+              <div id="starRating" style="display:flex;gap:6px;align-items:center;min-height:36px">
+                <button type="button" class="btn-xs star" data-v="1" aria-label="1 star">1</button>
+                <button type="button" class="btn-xs star" data-v="2" aria-label="2 stars">2</button>
+                <button type="button" class="btn-xs star" data-v="3" aria-label="3 stars">3</button>
+                <button type="button" class="btn-xs star" data-v="4" aria-label="4 stars">4</button>
+                <button type="button" class="btn-xs star active" data-v="5" aria-label="5 stars" style="border-color:var(--yellow);color:var(--yellow)">5</button>
+              </div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="fb-comment">Comment *</label>
+            <textarea id="fb-comment" rows="3" placeholder="Share feedback on lectures, pace, or study materials…"></textarea>
+          </div>
+          <button type="button" class="btn-primary" onclick="submitFeedback()">Submit Feedback</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let allMaterials = [], selectedRating = 5;
+
+async function loadMaterials() {
+  allMaterials = await fetch('/api/student/materials').then(r => r.json());
+  const subs = [...new Set((allMaterials || []).map(m => m.subject).filter(Boolean))];
+  const sel = document.getElementById('matSubject');
+  subs.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s;
+    o.textContent = s;
+    sel.appendChild(o);
+  });
+  renderMaterials();
+}
+
+function renderMaterials() {
+  const q = document.getElementById('matSearch').value.toLowerCase();
+  const sub = document.getElementById('matSubject').value;
+  const list = (allMaterials || []).filter(m =>
+    (!q || m.title.toLowerCase().includes(q) || m.subject.toLowerCase().includes(q)) &&
+    (!sub || m.subject === sub)
+  );
+
+  document.getElementById('materialsList').innerHTML = list.length
+    ? list.map(m => {
+      const safeUrl = (m.url && /^https?:\/\//i.test(m.url)) ? m.url : '#';
+      return `<div class="material-card">
+        <div class="mat-icon">${icon(m.type === 'Video' ? 'zap' : 'book', 18)}</div>
+        <div class="mat-info">
+          <div class="mat-title">${escapeHtml(m.title)}</div>
+          <div class="mat-meta">${escapeHtml(m.subject)} · ${escapeHtml(m.type)} · ${escapeHtml(m.uploaded_by)} · ${escapeHtml(m.date)}</div>
+          ${m.description ? `<div class="sub-text" style="margin-top:4px">${escapeHtml(m.description)}</div>` : ''}
+        </div>
+        ${safeUrl !== '#' ? `<a href="${escapeHtml(safeUrl)}" class="btn-sm" target="_blank" rel="noopener noreferrer">Open</a>` : '<span class="badge">Reference</span>'}
+      </div>`;
+    }).join('')
+    : '<div class="card"><div class="card-body empty-state">No study materials found.</div></div>';
+}
+
+document.querySelectorAll('.star').forEach(btn => {
+  btn.addEventListener('click', () => {
+    selectedRating = +btn.dataset.v;
+    document.querySelectorAll('.star').forEach(s => {
+      const on = +s.dataset.v <= selectedRating;
+      s.classList.toggle('active', on);
+      s.style.borderColor = on ? 'var(--yellow)' : '';
+      s.style.color = on ? 'var(--yellow)' : '';
+    });
+  });
+});
+
+async function submitFeedback() {
+  const subject = document.getElementById('fb-subject').value.trim();
+  const comment = document.getElementById('fb-comment').value.trim();
+  if (!subject || !comment) {
+    showToast('Subject and comment are required', 'error');
+    return;
+  }
+  const res = await fetch('/api/student/feedback', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ subject, rating: selectedRating, comment })
+  });
+  const d = await res.json();
+  if (d.success) {
+    document.getElementById('fb-subject').value = '';
+    document.getElementById('fb-comment').value = '';
+    showToast('Feedback submitted');
+  } else {
+    showToast(d.error || 'Could not submit feedback', 'error');
+  }
+}
+
+loadMaterials();
+</script>
+{% endblock %}
