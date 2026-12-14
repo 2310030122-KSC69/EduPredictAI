@@ -26,7 +26,7 @@ def clean_input(val):
 BASE_DIR     = os.path.dirname(os.path.abspath(__file__))
 MODELS_DIR   = os.path.join(BASE_DIR, "..", "models")
 FRONTEND_DIR = os.path.join(BASE_DIR, "..", "frontend")
-DATA_DIR     = os.path.join(BASE_DIR, "..", "data")
+DATA_DIR = os.path.join("/tmp", "edupredictai_data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
 # ── Flask app ─────────────────────────────────────────────────────────────────
